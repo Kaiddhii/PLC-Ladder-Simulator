@@ -1,10 +1,8 @@
-```javascript
-const CACHE_NAME = 'plc-ladder-sim-v2';
+const CACHE_NAME = 'plc-ladder-sim-v3';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.json',
-  './favicon.svg',
   './apple-touch-icon.png',
   './icon-192.png',
   './icon-512.png'
@@ -74,4 +72,3 @@ self.addEventListener('fetch', (event) => {
     })
   );
 });
-```

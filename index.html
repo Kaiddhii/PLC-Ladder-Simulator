@@ -1,0 +1,3078 @@
+```html
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b1120" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <title>PLC Ladder Simulator</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    if (typeof tailwind !== 'undefined') {
+      tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+          },
+          colors: {
+            plc: {
+              bg: '#0b1120',
+              panel: '#131c31',
+              card: '#1a2540',
+              border: '#2c3b5c',
+              rail: '#475569',
+              on: '#10b981',
+              onBright: '#34d399',
+              warn: '#f59e0b',
+              fault: '#ef4444',
+              accent: '#38bdf8',
+            }
+          }
+        }
+      }
+    };
+    }
+  </script>
+  <style>
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: #0b1120;
+      color: #e2e8f0;
+      font-family: 'Inter', system-ui, sans-serif;
+      overscroll-behavior: none;
+    }
+    /* Custom subtle scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b1120; }
+    ::-webkit-scrollbar-thumb { background: #2c3b5c; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+    /* Power-flow wire styling */
+    .wire {
+      background: #475569;
+      transition: background-color 0.08s ease, box-shadow 0.08s ease;
+    }
+    .wire.energized {
+      background: #10b981;
+      box-shadow: 0 0 8px rgba(16, 185, 129, 0.65);
+    }
+    .rail-left, .rail-right {
+      width: 4px;
+      flex-shrink: 0;
+      background: #475569;
+      transition: background-color 0.12s ease, box-shadow 0.12s ease;
+    }
+    .rail-left.run {
+      background: #10b981;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.55);
+    }
+    .rail-right.run {
+      background: #38bdf8;
+      box-shadow: 0 0 8px rgba(56, 189, 248, 0.35);
+    }
+
+    /* Ladder element interactive box */
+    .lad-el {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-width: 72px;
+      padding: 6px 4px 4px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      border: 1.5px solid transparent;
+      transition: border-color 0.12s ease, background-color 0.12s ease, transform 0.08s ease;
+    }
+    .lad-el:active { transform: scale(0.96); }
+    .lad-el:hover { background: rgba(56, 189, 248, 0.07); }
+    .lad-el.selected {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35);
+    }
+    .lad-sym {
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.5px;
+      line-height: 1.1;
+      color: #cbd5e1;
+      transition: color 0.08s ease, text-shadow 0.08s ease;
+    }
+    .lad-el.active .lad-sym {
+      color: #34d399;
+      text-shadow: 0 0 8px rgba(52, 211, 153, 0.7);
+    }
+    .lad-el.output-box {
+      min-width: 108px;
+      background: #131c31;
+      border: 1.5px solid #2c3b5c;
+      padding: 6px 8px;
+    }
+    .lad-el.output-box.selected {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.14);
+    }
+    .lad-el.output-box.active {
+      border-color: #10b981;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
+    }
+    .lad-addr {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: #94a3b8;
+      white-space: nowrap;
+      margin-bottom: 2px;
+    }
+    .lad-el.active .lad-addr { color: #6ee7b7; }
+    .lad-tag {
+      font-size: 9px;
+      color: #64748b;
+      max-width: 74px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+
+    /* LED Pilot lamp */
+    .led {
+      width: 18px; height: 18px;
+      border-radius: 9999px;
+      background: #1e293b;
+      border: 2px solid #475569;
+      transition: all 0.08s ease;
+    }
+    .led.on {
+      background: #10b981;
+      border-color: #6ee7b7;
+      box-shadow: 0 0 12px rgba(16, 185, 129, 0.9), inset 0 0 4px #d1fae5;
+    }
+    .led.amber.on {
+      background: #f59e0b;
+      border-color: #fde68a;
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.9);
+    }
+
+    /* Parallel OR branch bracket */
+    .branch-group {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 6px 10px;
+      border-left: 3px solid #475569;
+      border-right: 3px solid #475569;
+      border-radius: 4px;
+      transition: border-color 0.08s ease;
+    }
+    .branch-group.energized-left { border-left-color: #10b981; }
+    .branch-group.energized-right { border-right-color: #10b981; }
+
+    /* Input button press animation */
+    .io-btn {
+      transition: transform 0.06s ease, background-color 0.08s ease, border-color 0.08s ease, box-shadow 0.08s ease;
+      touch-action: manipulation;
+    }
+    .io-btn:active { transform: scale(0.95); }
+    .io-btn.on {
+      background: rgba(16, 185, 129, 0.18);
+      border-color: #10b981;
+      box-shadow: 0 0 10px rgba(16, 185, 129, 0.25);
+    }
+
+    /* Toast */
+    #toast-container {
+      position: fixed;
+      top: 68px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      pointer-events: none;
+    }
+    .toast {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      padding: 8px 14px;
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      animation: fadeInOut 2.2s ease forwards;
+    }
+    @keyframes fadeInOut {
+      0% { opacity: 0; transform: translateY(-6px); }
+      12% { opacity: 1; transform: translateY(0); }
+      82% { opacity: 1; }
+      100% { opacity: 0; transform: translateY(-6px); }
+    }
+    /* Explicit Portrait / Landscape layout overrides */
+    #workspace.layout-portrait { flex-direction: column !important; }
+    #workspace.layout-portrait #dock-aside {
+      width: 100% !important;
+      height: 44vh !important;
+      border-top: 1px solid #2c3b5c !important;
+      border-left: 0 !important;
+    }
+    #workspace.layout-landscape { flex-direction: row !important; }
+    #workspace.layout-landscape #dock-aside {
+      width: min(360px, 44vw) !important;
+      height: auto !important;
+      border-top: 0 !important;
+      border-left: 1px solid #2c3b5c !important;
+    }
+
+    /* Light Mode Theme Overrides */
+    html.light, html.light body {
+      background: #f1f5f9 !important;
+      color: #0f172a !important;
+    }
+    html.light header, html.light #dock-aside {
+      background: #ffffff !important;
+      border-color: #cbd5e1 !important;
+    }
+    html.light #workspace.layout-portrait #dock-aside { border-top-color: #cbd5e1 !important; }
+    html.light #workspace.layout-landscape #dock-aside { border-left-color: #cbd5e1 !important; }
+    html.light #dock-aside nav {
+      background: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+    }
+    html.light #ladder-scroll { background: #f1f5f9 !important; }
+    html.light #rungs-container {
+      background: #ffffff !important;
+      border-color: #cbd5e1 !important;
+      box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06) !important;
+    }
+    html.light #rungs-container > div { border-color: #e2e8f0 !important; }
+    html.light .bg-plc-card, html.light .bg-plc-card\/60 {
+      background: #f8fafc !important;
+      border-color: #cbd5e1 !important;
+    }
+    html.light .bg-plc-panel { background: #ffffff !important; border-color: #cbd5e1 !important; }
+    html.light .bg-plc-bg { background: #f1f5f9 !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+    html.light .bg-\[\#0f172a\] { background: #f8fafc !important; border-color: #cbd5e1 !important; }
+    html.light .text-white { color: #0f172a !important; }
+    html.light .text-slate-100, html.light .text-slate-200 { color: #1e293b !important; }
+    html.light .text-slate-300 { color: #334155 !important; }
+    html.light .text-slate-400 { color: #475569 !important; }
+    html.light .text-slate-500 { color: #64748b !important; }
+    html.light .border-plc-border, html.light .border-plc-border\/60, html.light .border-plc-border\/50 {
+      border-color: #cbd5e1 !important;
+    }
+    html.light .wire { background: #94a3b8; }
+    html.light .wire.energized { background: #059669; box-shadow: 0 0 6px rgba(5, 150, 105, 0.55); }
+    html.light .rail-left, html.light .rail-right { background: #94a3b8; }
+    html.light .rail-left.run { background: #059669; }
+    html.light .rail-right.run { background: #0284c7; }
+    html.light .lad-sym { color: #1e293b; }
+    html.light .lad-el.active .lad-sym { color: #059669; text-shadow: none; }
+    html.light .lad-addr { color: #475569; }
+    html.light .lad-el.active .lad-addr { color: #047857; }
+    html.light .lad-el.output-box { background: #f8fafc; border-color: #cbd5e1; }
+    html.light .lad-el.output-box.active { border-color: #059669; background: #ecfdf5; }
+    html.light .branch-group { border-left-color: #94a3b8; border-right-color: #94a3b8; }
+    html.light .branch-group.energized-left { border-left-color: #059669; }
+    html.light .branch-group.energized-right { border-right-color: #059669; }
+    html.light .led { background: #e2e8f0; border-color: #94a3b8; }
+    html.light .led.on { background: #10b981; border-color: #047857; }
+    html.light .io-btn.on { background: rgba(16, 185, 129, 0.14); border-color: #059669; }
+    html.light .bg-slate-800 { background: #e2e8f0 !important; color: #334155 !important; }
+    html.light .toast { background: #0f172a; color: #f8fafc; border-color: #334155; }
+    html.light ::-webkit-scrollbar-track { background: #f1f5f9; }
+    html.light ::-webkit-scrollbar-thumb { background: #94a3b8; }
+
+    /* Conveyor belt animation */
+    @keyframes beltMove {
+      from { background-position: 0 0; }
+      to { background-position: 28px 0; }
+    }
+    .conveyor-belt {
+      background: repeating-linear-gradient(90deg, #334155 0px, #334155 12px, #1e293b 12px, #1e293b 28px);
+    }
+    .conveyor-belt.running {
+      animation: beltMove 0.6s linear infinite;
+    }
+    .force-pill {
+      font-size: 9px;
+      font-family: 'JetBrains Mono', monospace;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #94a3b8;
+      cursor: pointer;
+    }
+    .force-pill.active-on { background: rgba(16,185,129,0.22); border-color: #10b981; color: #34d399; }
+    .force-pill.active-off { background: rgba(239,68,68,0.22); border-color: #ef4444; color: #f87171; }
+    .force-pill.active-auto { background: rgba(56,189,248,0.16); border-color: #38bdf8; color: #7dd3fc; }
+    html.light .force-pill { background: #f8fafc; border-color: #cbd5e1; color: #475569; }
+    html.light .force-pill.active-on { background: #d1fae5; border-color: #059669; color: #047857; }
+    html.light .force-pill.active-off { background: #fee2e2; border-color: #dc2626; color: #b91c1c; }
+    html.light .force-pill.active-auto { background: #e0f2fe; border-color: #0284c7; color: #0369a1; }
+
+    /* Prevent text selection on touch controls */
+    .no-select { user-select: none; -webkit-user-select: none; }
+  </style>
+</head>
+<body class="h-screen flex flex-col overflow-hidden bg-plc-bg text-slate-100">
+
+  <!-- Toast notifications -->
+  <div id="toast-container"></div>
+
+  <!-- TOP CONTROL BAR (Android-friendly single row) -->
+  <header class="shrink-0 h-14 px-3 bg-plc-panel border-b border-plc-border flex items-center justify-between gap-2 z-30">
+    <div class="flex items-center gap-2 min-w-0">
+      <div class="min-w-0 leading-tight">
+        <div class="flex items-center gap-1.5">
+          <span id="status-dot" class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]"></span>
+          <span id="status-text" class="text-[10px] font-mono font-bold text-emerald-400 uppercase">RUN</span>
+          <span id="scan-ms" class="text-[10px] font-mono text-slate-400 hidden sm:inline">20ms</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 shrink-0">
+      <button id="btn-run-toggle" class="h-9 px-3 rounded-lg font-semibold text-xs flex items-center gap-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition" title="Toggle RUN / STOP">
+        <i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i>
+        <span class="hidden sm:inline">STOP</span>
+      </button>
+      <button id="btn-step" class="h-9 w-9 rounded-lg flex items-center justify-center bg-plc-card border border-plc-border text-slate-300 hover:text-white hover:border-sky-400/60 transition" title="Single Scan Step">
+        <i data-lucide="step-forward" class="w-4 h-4"></i>
+      </button>
+      <button id="btn-layout-toggle" class="h-9 w-9 rounded-lg flex items-center justify-center bg-plc-card border border-plc-border text-slate-300 hover:text-white hover:border-sky-400/60 transition" title="Switch Portrait / Landscape">
+        <i data-lucide="columns-2" class="w-4 h-4"></i>
+      </button>
+      <button id="btn-theme-toggle" class="h-9 w-9 rounded-lg flex items-center justify-center bg-plc-card border border-plc-border text-slate-300 hover:text-white hover:border-amber-400/60 transition" title="Toggle Light / Dark Mode">
+        <i data-lucide="sun" class="w-4 h-4"></i>
+      </button>
+      <button id="btn-sound" class="h-9 w-9 rounded-lg flex items-center justify-center bg-plc-card border border-plc-border text-slate-300 hover:text-white transition" title="Toggle Relay Audio">
+        <i data-lucide="volume-x" class="w-4 h-4"></i>
+      </button>
+      <button id="btn-tutorial" class="h-9 w-9 rounded-lg flex items-center justify-center bg-plc-card border border-plc-border text-sky-300 hover:text-white hover:border-sky-400/60 transition" title="How to Use / Tutorial">
+        <i data-lucide="help-circle" class="w-4 h-4"></i>
+      </button>
+      <button id="btn-add-rung-top" class="h-9 px-2.5 rounded-lg font-semibold text-xs flex items-center gap-1 bg-sky-500/20 text-sky-300 border border-sky-500/40 hover:bg-sky-500/30 transition" title="Add Rung">
+        <i data-lucide="plus" class="w-4 h-4"></i>
+        <span class="hidden md:inline">Rung</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <div id="workspace" class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+
+    <!-- LADDER DIAGRAM CANVAS -->
+    <main class="flex-1 overflow-y-auto overflow-x-auto bg-plc-bg px-2 sm:px-4 py-3" id="ladder-scroll">
+      <div class="max-w-4xl mx-auto">
+        <!-- Helper hint bar -->
+        <div class="flex items-center justify-between gap-2 mb-2 px-1">
+          <div class="flex items-center gap-2 text-[11px] text-slate-400">
+            <span class="font-mono text-emerald-400 font-semibold">+24V (L1)</span>
+            <span class="hidden sm:inline">• Tap any element to edit, or tap + to add</span>
+          </div>
+          <div class="flex items-center gap-1">
+            <button id="btn-undo" disabled class="h-7 w-7 rounded bg-plc-panel border border-plc-border flex items-center justify-center text-slate-300 hover:text-white disabled:opacity-35 disabled:pointer-events-none transition" title="Undo (Ctrl+Z)">
+              <i data-lucide="undo-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="btn-redo" disabled class="h-7 w-7 rounded bg-plc-panel border border-plc-border flex items-center justify-center text-slate-300 hover:text-white disabled:opacity-35 disabled:pointer-events-none transition" title="Redo (Ctrl+Y)">
+              <i data-lucide="redo-2" class="w-3.5 h-3.5"></i>
+            </button>
+            <button id="btn-reset-sim" class="text-[11px] font-medium text-slate-400 hover:text-amber-300 flex items-center gap-1 px-2 py-1 rounded hover:bg-slate-800/80 transition">
+              <i data-lucide="rotate-ccw" class="w-3 h-3"></i> Reset Bits
+            </button>
+            <span class="font-mono text-[11px] text-sky-400 font-semibold ml-1">0V (L2)</span>
+          </div>
+        </div>
+
+        <!-- Rungs Container -->
+        <div id="rungs-container" class="flex flex-col border border-plc-border/60 rounded-xl bg-[#0e1629] overflow-hidden shadow-xl"></div>
+
+        <!-- Add Rung button at bottom -->
+        <div class="mt-3 mb-4 flex items-center justify-center">
+          <button id="btn-add-rung-bottom" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-plc-panel border border-dashed border-plc-border hover:border-sky-400/70 text-slate-300 hover:text-sky-300 text-xs font-semibold flex items-center justify-center gap-2 transition">
+            <i data-lucide="plus-circle" class="w-4 h-4"></i> Add New Rung
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- RIGHT / BOTTOM DOCK (Responsive: bottom sheet on Android/mobile, side panel on desktop) -->
+    <aside id="dock-aside" class="shrink-0 w-full lg:w-[360px] h-[44vh] lg:h-auto bg-plc-panel border-t lg:border-t-0 lg:border-l border-plc-border flex flex-col z-20">
+      <!-- Dock Navigation Tabs -->
+      <nav class="shrink-0 grid grid-cols-4 border-b border-plc-border bg-[#0f172a]">
+        <button data-tab="io" class="dock-tab py-2.5 text-[11px] font-semibold flex flex-col items-center gap-0.5 text-sky-400 border-b-2 border-sky-400 transition">
+          <i data-lucide="toggle-right" class="w-4 h-4"></i>
+          <span>I/O Panel</span>
+        </button>
+        <button data-tab="palette" class="dock-tab py-2.5 text-[11px] font-semibold flex flex-col items-center gap-0.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">
+          <i data-lucide="wrench" class="w-4 h-4"></i>
+          <span>Palette</span>
+        </button>
+        <button data-tab="data" class="dock-tab py-2.5 text-[11px] font-semibold flex flex-col items-center gap-0.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">
+          <i data-lucide="timer" class="w-4 h-4"></i>
+          <span>T / C / M</span>
+        </button>
+        <button data-tab="presets" class="dock-tab py-2.5 text-[11px] font-semibold flex flex-col items-center gap-0.5 text-slate-400 border-b-2 border-transparent hover:text-slate-200 transition">
+          <i data-lucide="folder-open" class="w-4 h-4"></i>
+          <span>Presets</span>
+        </button>
+      </nav>
+
+      <!-- Dock Content Area -->
+      <div class="flex-1 overflow-y-auto p-3" id="dock-body">
+
+        <!-- TAB 1: I/O SIMULATOR -->
+        <section id="tab-io" class="tab-panel space-y-3">
+          <div>
+            <div class="flex items-center justify-between mb-1.5">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Digital Inputs (I:0)</h3>
+              <span class="text-[10px] text-slate-500">Tap switch • Hold MOM</span>
+            </div>
+            <div id="io-inputs-grid" class="grid grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <div class="pt-1 border-t border-plc-border/60">
+            <div class="flex items-center justify-between mb-1.5">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Digital Outputs (Q:0)</h3>
+              <span class="text-[10px] text-slate-500">Pilot Lamps</span>
+            </div>
+            <div id="io-outputs-grid" class="grid grid-cols-4 gap-1.5"></div>
+          </div>
+
+          <div class="pt-2 border-t border-plc-border/60 space-y-2">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Analog I/O (0–100%)</h3>
+            <div class="p-2 rounded-lg bg-plc-card border border-plc-border space-y-1.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-mono font-bold text-sky-300">AI:0</span>
+                <span id="ai0-val" class="font-mono text-slate-200">25%</span>
+              </div>
+              <input id="ai0-slider" type="range" min="0" max="100" value="25" class="w-full accent-sky-400 h-2 bg-slate-800 rounded-lg cursor-pointer" />
+            </div>
+            <div class="p-2 rounded-lg bg-plc-card border border-plc-border space-y-1">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-mono font-bold text-emerald-300">AO:0</span>
+                <span id="ao0-val" class="font-mono text-slate-200">0%</span>
+              </div>
+              <div class="h-2 bg-slate-800 rounded-full overflow-hidden">
+                <div id="ao0-bar" class="h-full bg-emerald-400 transition-all duration-75" style="width: 0%;"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 2: INSTRUCTION PALETTE -->
+        <section id="tab-palette" class="tab-panel hidden space-y-3">
+          <div class="bg-plc-card/60 border border-plc-border rounded-lg px-2.5 py-2 text-[11px] text-slate-300 flex items-center justify-between">
+            <span>Target Rung: <strong id="palette-target-rung" class="font-mono text-sky-400">000</strong></span>
+            <button id="btn-palette-add-branch" class="px-2 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40 text-[10px] font-semibold hover:bg-sky-500/30 transition">
+              + OR Branch
+            </button>
+          </div>
+
+          <div>
+            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Contacts (Series Input)</h3>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-add-type="NO" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-emerald-400/60 text-left transition">
+                <div class="font-mono font-bold text-sm text-emerald-300">] [</div>
+                <div class="text-[11px] font-semibold text-white">NO Contact</div>
+                <div class="text-[10px] text-slate-400">Normally Open (XIC)</div>
+              </button>
+              <button data-add-type="NC" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-emerald-400/60 text-left transition">
+                <div class="font-mono font-bold text-sm text-amber-300">]/[</div>
+                <div class="text-[11px] font-semibold text-white">NC Contact</div>
+                <div class="text-[10px] text-slate-400">Normally Closed (XIO)</div>
+              </button>
+              <button data-add-type="OSR" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-left transition">
+                <div class="font-mono font-bold text-sm text-sky-300">]↑[</div>
+                <div class="text-[11px] font-semibold text-white">One-Shot Rising</div>
+                <div class="text-[10px] text-slate-400">OSR 0→1 pulse</div>
+              </button>
+              <button data-add-type="OSF" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-left transition">
+                <div class="font-mono font-bold text-sm text-indigo-300">]↓[</div>
+                <div class="text-[11px] font-semibold text-white">One-Shot Falling</div>
+                <div class="text-[10px] text-slate-400">OSF 1→0 pulse</div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Compare (Timer / Counter ACC)</h3>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-add-type="EQU" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">EQU ==</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Equal</div>
+              </button>
+              <button data-add-type="GRT" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">GRT &gt;</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Greater</div>
+              </button>
+              <button data-add-type="LES" class="pal-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">LES &lt;</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Less</div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Coils (Rung Output)</h3>
+            <div class="grid grid-cols-3 gap-1.5">
+              <button data-set-out="OTE" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-center transition">
+                <div class="font-mono font-bold text-sm text-sky-300">( )</div>
+                <div class="text-[10px] font-semibold text-white mt-0.5">Coil</div>
+              </button>
+              <button data-set-out="OTL" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-center transition">
+                <div class="font-mono font-bold text-sm text-emerald-300">(S)</div>
+                <div class="text-[10px] font-semibold text-white mt-0.5">Latch</div>
+              </button>
+              <button data-set-out="OTU" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-center transition">
+                <div class="font-mono font-bold text-sm text-rose-300">(R)</div>
+                <div class="text-[10px] font-semibold text-white mt-0.5">Unlatch</div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Timers, Counters & Reset</h3>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button data-set-out="TON" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-amber-400/60 text-left transition">
+                <div class="font-mono font-bold text-xs text-amber-300">TON</div>
+                <div class="text-[10px] text-slate-300">On-Delay Timer</div>
+              </button>
+              <button data-set-out="TOF" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-amber-400/60 text-left transition">
+                <div class="font-mono font-bold text-xs text-amber-300">TOF</div>
+                <div class="text-[10px] text-slate-300">Off-Delay Timer</div>
+              </button>
+              <button data-set-out="RTO" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-amber-400/60 text-left transition">
+                <div class="font-mono font-bold text-xs text-amber-300">RTO</div>
+                <div class="text-[10px] text-slate-300">Retentive Timer</div>
+              </button>
+              <button data-set-out="CTU" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-purple-400/60 text-left transition">
+                <div class="font-mono font-bold text-xs text-purple-300">CTU</div>
+                <div class="text-[10px] text-slate-300">Count-Up Counter</div>
+              </button>
+              <button data-set-out="CTD" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-purple-400/60 text-left transition">
+                <div class="font-mono font-bold text-xs text-purple-300">CTD</div>
+                <div class="text-[10px] text-slate-300">Count-Down</div>
+              </button>
+              <button data-set-out="RES" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-rose-400/60 text-left transition">
+                <div class="font-mono font-bold text-xs text-rose-300">RES</div>
+                <div class="text-[10px] text-slate-300">Reset T / C</div>
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Math & Move (N7 / AO:0)</h3>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button data-set-out="MOV" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">MOV</div>
+                <div class="text-[9px] text-slate-400 mt-0.5">Copy</div>
+              </button>
+              <button data-set-out="ADD" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">ADD</div>
+                <div class="text-[9px] text-slate-400 mt-0.5">N + k</div>
+              </button>
+              <button data-set-out="SUB" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">SUB</div>
+                <div class="text-[9px] text-slate-400 mt-0.5">N - k</div>
+              </button>
+              <button data-set-out="MUL" class="pal-out-btn p-2 rounded-lg bg-plc-card border border-plc-border hover:border-cyan-400/60 text-center transition">
+                <div class="font-mono font-bold text-xs text-cyan-300">MUL</div>
+                <div class="text-[9px] text-slate-400 mt-0.5">N * k</div>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 3: TIMERS / COUNTERS / MEMORY + FORCE + PLANT SIM -->
+        <section id="tab-data" class="tab-panel hidden space-y-3">
+          <div class="grid grid-cols-4 gap-1 p-1 rounded-lg bg-[#0f172a] border border-plc-border">
+            <button data-subtab="regs" class="data-subtab py-1.5 rounded-md text-[10px] font-semibold bg-plc-card text-sky-300 border border-sky-500/40 transition">Regs</button>
+            <button data-subtab="force" class="data-subtab py-1.5 rounded-md text-[10px] font-semibold text-slate-400 border border-transparent hover:text-slate-200 transition">Force</button>
+            <button data-subtab="plant" class="data-subtab py-1.5 rounded-md text-[10px] font-semibold text-slate-400 border border-transparent hover:text-slate-200 transition">Plant</button>
+            <button data-subtab="trend" class="data-subtab py-1.5 rounded-md text-[10px] font-semibold text-slate-400 border border-transparent hover:text-slate-200 transition">Trend</button>
+          </div>
+
+          <div id="subtab-regs" class="space-y-3">
+            <div>
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Timers (T4:0 – T4:3)</h3>
+              <div id="timers-list" class="space-y-1.5"></div>
+            </div>
+            <div class="pt-1 border-t border-plc-border/60">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Counters (C5:0 – C5:3)</h3>
+              <div id="counters-list" class="space-y-1.5"></div>
+            </div>
+            <div class="pt-1 border-t border-plc-border/60">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Memory Bits (M:0/0 – M:0/7)</h3>
+              <div id="memory-grid" class="grid grid-cols-4 gap-1.5"></div>
+            </div>
+            <div class="pt-1 border-t border-plc-border/60">
+              <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Integer Registers (N7:0 – N7:3)</h3>
+              <div id="int-regs-grid" class="grid grid-cols-4 gap-1.5"></div>
+            </div>
+          </div>
+
+          <div id="subtab-force" class="hidden space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] text-slate-400">Override bits independent of logic</span>
+              <button id="btn-clear-forces" class="text-[10px] font-semibold text-amber-300 hover:underline">Clear All</button>
+            </div>
+            <div id="force-list" class="space-y-1.5"></div>
+          </div>
+
+          <div id="subtab-plant" class="hidden space-y-3">
+            <label class="flex items-center justify-between px-2.5 py-2 rounded-lg bg-plc-card border border-plc-border cursor-pointer">
+              <div>
+                <div class="text-[11px] font-bold text-slate-200">Sensor Feedback to PLC</div>
+                <div class="text-[9.5px] text-slate-400">Photo-eye→I:0/3 • Tank HI→I:0/5 • LO→I:0/6</div>
+              </div>
+              <input id="plant-fb-toggle" type="checkbox" class="w-4 h-4 accent-emerald-500 cursor-pointer" />
+            </label>
+            <!-- Conveyor Belt -->
+            <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200">Conveyor Belt</span>
+                <span id="plant-conv-status" class="font-mono text-[10px] text-slate-400">Q:0/0 MOTOR: OFF</span>
+              </div>
+              <div class="relative h-12 rounded-lg bg-[#0f172a] border border-plc-border overflow-hidden flex items-end">
+                <div id="plant-box" class="absolute bottom-3 w-7 h-7 rounded bg-amber-500/80 border border-amber-300 flex items-center justify-center text-[9px] font-mono font-bold text-slate-950 transition-none" style="left: 12px;">PKG</div>
+                <div id="plant-sensor-beam" class="absolute top-0 bottom-3 left-1/2 w-0.5 bg-slate-600"></div>
+                <div id="plant-belt" class="conveyor-belt w-full h-3 border-t border-slate-500"></div>
+              </div>
+            </div>
+
+            <!-- Tank Fill Level -->
+            <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-bold text-slate-200">Process Tank</span>
+                <span id="plant-tank-pct" class="font-mono text-[10px] text-sky-300">40%</span>
+              </div>
+              <div class="flex items-center gap-3">
+                <div class="relative w-20 h-20 rounded-lg border-2 border-slate-500 bg-[#0f172a] overflow-hidden shrink-0">
+                  <div id="plant-tank-fill" class="absolute bottom-0 left-0 right-0 bg-sky-500/75 transition-all duration-150" style="height: 40%;"></div>
+                </div>
+                <div class="text-[10.5px] space-y-1 text-slate-400">
+                  <div><span class="font-mono text-emerald-300">Q:0/2 VALVE</span> — Fill tank</div>
+                  <div><span class="font-mono text-amber-300">Q:0/5 PUMP</span> — Drain tank</div>
+                  <div id="plant-tank-status" class="font-mono text-[10px] text-slate-300">IDLE</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Traffic / Signal Beacon -->
+            <div class="p-3 rounded-xl bg-plc-card border border-plc-border flex items-center justify-between">
+              <div>
+                <div class="text-[11px] font-bold text-slate-200">Signal Beacon Tower</div>
+                <div class="text-[10px] text-slate-400 mt-0.5">Q:0/7 Red • Q:0/1 Amber • Q:0/6 Green</div>
+              </div>
+              <div class="flex items-center gap-2 p-2 rounded-lg bg-[#0f172a] border border-plc-border">
+                <div id="plant-sig-red" class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 transition-all"></div>
+                <div id="plant-sig-amber" class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 transition-all"></div>
+                <div id="plant-sig-green" class="w-5 h-5 rounded-full bg-slate-800 border border-slate-600 transition-all"></div>
+              </div>
+            </div>
+          </div>
+
+          <div id="subtab-trend" class="hidden space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">10s Logic Trend</span>
+              <button id="btn-trend-clear" class="text-[10px] font-semibold text-sky-400 hover:underline">Clear</button>
+            </div>
+            <div class="rounded-xl border border-plc-border bg-[#0a0f1d] p-2">
+              <canvas id="trend-canvas" width="320" height="170" class="w-full h-44 block rounded"></canvas>
+            </div>
+            <div class="flex flex-wrap gap-1.5 text-[10px] font-mono">
+              <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">● I:0/0</span>
+              <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">● Q:0/0</span>
+              <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-500/40">● T4:0.EN</span>
+              <span class="px-2 py-0.5 rounded bg-orange-500/20 text-orange-300 border border-orange-500/40">● T4:0.TT</span>
+              <span class="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/40">● T4:0.DN</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- TAB 4: PRESETS & IMPORT/EXPORT -->
+        <section id="tab-presets" class="tab-panel hidden space-y-3">
+          <div>
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Example Ladder Programs</h3>
+            <div class="space-y-1.5">
+              <button data-preset="seal_in" class="w-full p-2.5 rounded-lg bg-plc-card border border-plc-border hover:border-emerald-400/60 text-left transition">
+                <div class="text-xs font-bold text-white flex items-center justify-between">
+                  <span>Start / Stop Seal-In</span>
+                  <span class="text-[10px] font-mono text-emerald-400">Latch</span>
+                </div>
+                <div class="text-[10.5px] text-slate-400 mt-0.5">Classic motor starter with NC stop, NO start & Q:0/0 seal-in branch.</div>
+              </button>
+              <button data-preset="timer_delay" class="w-full p-2.5 rounded-lg bg-plc-card border border-plc-border hover:border-amber-400/60 text-left transition">
+                <div class="text-xs font-bold text-white flex items-center justify-between">
+                  <span>On-Delay Timer (TON)</span>
+                  <span class="text-[10px] font-mono text-amber-400">3.0s</span>
+                </div>
+                <div class="text-[10.5px] text-slate-400 mt-0.5">Hold or toggle I:0/0 to energize T4:0; lamp Q:0/0 turns on after 3s.</div>
+              </button>
+              <button data-preset="counter_batch" class="w-full p-2.5 rounded-lg bg-plc-card border border-plc-border hover:border-purple-400/60 text-left transition">
+                <div class="text-xs font-bold text-white flex items-center justify-between">
+                  <span>Batch Counter (CTU)</span>
+                  <span class="text-[10px] font-mono text-purple-400">PRE 5</span>
+                </div>
+                <div class="text-[10.5px] text-slate-400 mt-0.5">Pulse I:0/0 five times to trigger Q:0/1. Press I:0/1 to reset C5:0.</div>
+              </button>
+              <button data-preset="flasher" class="w-full p-2.5 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-left transition">
+                <div class="text-xs font-bold text-white flex items-center justify-between">
+                  <span>Dual-Timer Flasher</span>
+                  <span class="text-[10px] font-mono text-sky-400">Beacon</span>
+                </div>
+                <div class="text-[10.5px] text-slate-400 mt-0.5">Self-resetting alternating 0.8s beacon driven by T4:0 and T4:1.</div>
+              </button>
+            </div>
+          </div>
+
+          <div class="pt-2 border-t border-plc-border/60 space-y-2">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Saved Programs Library</h3>
+            <div class="flex gap-1.5">
+              <input id="save-slot-name" type="text" maxlength="24" placeholder="Program name..." class="flex-1 h-8 px-2.5 rounded-lg bg-plc-bg border border-plc-border text-xs text-white focus:border-sky-400 outline-none" />
+              <button id="btn-save-slot" class="h-8 px-3 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold hover:bg-emerald-500/30">Save</button>
+            </div>
+            <div id="saved-slots-list" class="space-y-1.5 max-h-36 overflow-y-auto"></div>
+          </div>
+
+          <div class="pt-2 border-t border-plc-border/60 space-y-2">
+            <h3 class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Project Data</h3>
+            <div class="grid grid-cols-2 gap-2">
+              <button id="btn-export-json" class="py-2 px-3 rounded-lg bg-plc-card border border-plc-border hover:border-sky-400/60 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="download" class="w-3.5 h-3.5 text-sky-400"></i> Export JSON
+              </button>
+              <button id="btn-import-json" class="py-2 px-3 rounded-lg bg-plc-card border border-plc-border hover:border-emerald-400/60 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="upload" class="w-3.5 h-3.5 text-emerald-400"></i> Import JSON
+              </button>
+            </div>
+            <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" />
+            <button id="btn-clear-all" class="w-full py-2 px-3 rounded-lg bg-rose-500/10 border border-rose-500/30 hover:bg-rose-500/20 text-rose-300 text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear Program (1 Blank Rung)
+            </button>
+          </div>
+        </section>
+
+      </div>
+    </aside>
+  </div>
+
+  <!-- ELEMENT INSPECTOR MODAL (In-page bottom sheet for editing selected element) -->
+  <div id="inspector-backdrop" class="hidden fixed inset-0 bg-black/60 z-40 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-sm bg-plc-panel border border-plc-border rounded-t-2xl sm:rounded-2xl shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <div>
+          <h2 id="insp-title" class="text-sm font-bold text-white">Edit Element</h2>
+          <p id="insp-subtitle" class="text-[11px] text-slate-400 font-mono">Rung 000</p>
+        </div>
+        <button id="insp-close" class="w-8 h-8 rounded-lg bg-plc-card border border-plc-border flex items-center justify-center text-slate-300 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-2.5">
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Instruction Type</label>
+          <select id="insp-type" class="w-full h-10 px-3 rounded-lg bg-plc-bg border border-plc-border text-sm font-mono text-white focus:border-sky-400 outline-none"></select>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Address / Tag</label>
+          <select id="insp-addr" class="w-full h-10 px-3 rounded-lg bg-plc-bg border border-plc-border text-sm font-mono text-white focus:border-sky-400 outline-none"></select>
+        </div>
+
+        <div id="insp-preset-wrap" class="hidden">
+          <label id="insp-preset-label" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Preset Value</label>
+          <input id="insp-preset" type="number" min="1" max="60000" step="100" class="w-full h-10 px-3 rounded-lg bg-plc-bg border border-plc-border text-sm font-mono text-white focus:border-sky-400 outline-none" />
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Custom Label (optional)</label>
+          <input id="insp-label" type="text" maxlength="12" placeholder="e.g. START" class="w-full h-10 px-3 rounded-lg bg-plc-bg border border-plc-border text-sm text-white focus:border-sky-400 outline-none" />
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 pt-2">
+        <button id="insp-wrap-branch" class="hidden h-10 px-3 rounded-lg bg-sky-500/15 border border-sky-500/40 text-sky-300 text-xs font-semibold hover:bg-sky-500/25">
+          + OR Wrap
+        </button>
+        <button id="insp-branch-add-contact" class="hidden h-10 px-2.5 rounded-lg bg-indigo-500/15 border border-indigo-500/40 text-indigo-300 text-[11px] font-semibold hover:bg-indigo-500/25">
+          + Series
+        </button>
+        <button id="insp-branch-add-leg" class="hidden h-10 px-2.5 rounded-lg bg-purple-500/15 border border-purple-500/40 text-purple-300 text-[11px] font-semibold hover:bg-purple-500/25">
+          + Leg
+        </button>
+        <button id="insp-delete" class="h-10 px-3 rounded-lg bg-rose-500/15 border border-rose-500/40 text-rose-300 text-xs font-semibold hover:bg-rose-500/25 flex items-center gap-1">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Remove
+        </button>
+        <button id="insp-save" class="flex-1 h-10 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs transition">
+          Apply Changes
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TUTORIAL MODAL -->
+  <div id="tutorial-backdrop" class="hidden fixed inset-0 bg-black/65 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="w-full sm:max-w-lg max-h-[85vh] bg-plc-panel border border-plc-border rounded-t-2xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <div class="shrink-0 p-4 border-b border-plc-border flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="book-open" class="w-4 h-4 text-sky-400"></i>
+          <h2 class="text-sm font-bold text-white">Quick Tutorial — How to Use</h2>
+        </div>
+        <button id="tutorial-close" class="w-8 h-8 rounded-lg bg-plc-card border border-plc-border flex items-center justify-center text-slate-300 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="flex-1 overflow-y-auto p-4 space-y-3 text-xs leading-relaxed text-slate-300">
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-emerald-400">1. Scan Cycle, RUN/STOP & Shortcuts</div>
+          <p>Power flows from <span class="font-mono text-emerald-400">+24V (L1)</span> to <span class="font-mono text-sky-400">0V (L2)</span> every 20 ms in <strong>RUN</strong> mode. Use <strong>STOP</strong> to pause or the <strong>Step</strong> button for a single 100 ms scan. Keyboard shortcuts: <span class="font-mono">Space</span> (RUN/STOP), <span class="font-mono">S</span> (Step), <span class="font-mono">Ctrl+Z</span> / <span class="font-mono">Ctrl+Y</span> (Undo/Redo).</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-sky-400">2. Inputs, Analog I/O & MOM vs TOG</div>
+          <p>Tap and hold <strong>I0 (START)</strong> in the <strong>I/O Panel</strong> to latch <strong>Q0 (MOTOR)</strong> and <strong>Q6 (GREEN)</strong>; tap <strong>I1 (STOP)</strong> to break the seal. Tap any input's top-right badge to switch between <strong>MOM</strong> (momentary) and <strong>TOG</strong> (toggle). Below outputs, use the <strong>AI:0</strong> slider (0–100%) and watch <strong>AO:0</strong> respond.</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-purple-300">3. Build, Reorder & Branch Ladder Logic</div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li>Tap any element to edit its type, address, label, preset/constant, or remove it.</li>
+            <li>Use rung header buttons to edit comments (<span class="font-mono">✎</span>), reorder (<span class="font-mono">▲/▼</span>), add contacts (<span class="font-mono">+</span>), or delete (<span class="font-mono">×</span>).</li>
+            <li>Use <strong>+ OR Wrap</strong> on a series contact to create a parallel branch, then <strong>+ Series</strong> or <strong>+ Leg</strong> inside a branch to expand it.</li>
+          </ul>
+        </div>
+
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-amber-300">4. Timers (.EN, .TT, .DN) & Counters</div>
+          <p>Timers (<strong>TON</strong>, <strong>TOF</strong>, <strong>RTO</strong>) expose all three standard status bits with live pills on both the rung box and <strong>T / C / M → Regs</strong>:</p>
+          <ul class="list-disc pl-4 space-y-0.5">
+            <li><strong>.EN</strong> (Enable): stays 1 while rung power is applied.</li>
+            <li><strong>.TT</strong> (Timer Timing): 1 only while actively timing (<code>EN &amp;&amp; !DN</code> on TON/RTO; <code>!EN &amp;&amp; DN</code> on TOF).</li>
+            <li><strong>.DN</strong> (Done): 1 when <code>ACC &gt;= PRE</code> (on TOF, stays 1 until timeout finishes).</li>
+          </ul>
+          <p class="mt-1">Use <strong>CTU</strong> (count up), <strong>CTD</strong> (count down, with quick <strong>0</strong> / <strong>PRE</strong> load buttons in Regs), and <strong>RES</strong> to clear timers or counters.</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-cyan-300">5. Edge, Compare & Math Instructions</div>
+          <p>Insert one-shot rising/falling contacts (<strong>OSR</strong> <span class="font-mono">]↑[</span>, <strong>OSF</strong> <span class="font-mono">]↓[</span>) or numeric comparisons (<strong>EQU</strong>, <strong>GRT</strong>, <strong>LES</strong>) against timer/counter <code>.ACC</code>, <strong>N7:0–3</strong>, <strong>AI:0</strong>, or <strong>AO:0</strong>. Output boxes <strong>MOV</strong>, <strong>ADD</strong>, <strong>SUB</strong>, and <strong>MUL</strong> update <strong>N7</strong> or <strong>AO:0</strong> (math executes once per rising edge).</p>
+        </div>
+
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-rose-300">6. Force I/O, Plant Sim & 10s Trend</div>
+          <ul class="list-disc pl-4 space-y-1">
+            <li><strong>Force:</strong> Override any <code>I</code>, <code>Q</code>, or <code>M</code> bit to <code>ON</code>, <code>OFF</code>, or <code>AUTO</code> (forced bits show an amber <strong>F</strong> badge).</li>
+            <li><strong>Plant:</strong> Watch the Conveyor (<code>Q:0/0</code>), Tank (<code>Q:0/2</code> fill / <code>Q:0/5</code> drain), and Signal Tower (<code>Q:0/7, 1, 6</code>). Toggle <strong>Sensor Feedback</strong> for closed-loop inputs (<code>I:0/3, 5, 6</code>).</li>
+            <li><strong>Trend:</strong> Rolling 10-second waveforms for <code>I:0/0</code>, <code>Q:0/0</code>, <code>T4:0.EN</code>, <code>T4:0.TT</code>, and <code>T4:0.DN</code>.</li>
+          </ul>
+        </div>
+
+        <div class="p-3 rounded-xl bg-plc-card border border-plc-border space-y-1">
+          <div class="font-bold text-slate-100">7. Layout, Theme & Saved Library</div>
+          <p>Switch <strong>Portrait / Landscape</strong>, <strong>Light / Dark</strong> mode, and relay audio from the top bar. In <strong>Presets</strong>, save up to 20 named programs locally, or export/import JSON.</p>
+        </div>
+      </div>
+      <div class="shrink-0 p-3 border-t border-plc-border flex items-center justify-end gap-2">
+        <button id="tutorial-try-presets" class="h-9 px-3 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-semibold hover:bg-sky-500/30 transition">
+          Open Presets
+        </button>
+        <button id="tutorial-got-it" class="h-9 px-4 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400 transition">
+          Got It
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPORT JSON MODAL -->
+  <div id="export-backdrop" class="hidden fixed inset-0 bg-black/65 z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-plc-panel border border-plc-border rounded-2xl shadow-2xl p-4 space-y-3">
+      <div class="flex items-center justify-between">
+        <h2 class="text-sm font-bold text-white">Export Ladder Program (JSON)</h2>
+        <button id="export-close" class="w-8 h-8 rounded-lg bg-plc-card border border-plc-border flex items-center justify-center text-slate-300">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <textarea id="export-textarea" readonly rows="8" class="w-full p-2.5 rounded-lg bg-plc-bg border border-plc-border text-[11px] font-mono text-emerald-300 outline-none"></textarea>
+      <div class="flex gap-2">
+        <button id="btn-copy-json" class="flex-1 h-10 rounded-lg bg-sky-500/20 border border-sky-500/40 text-sky-300 text-xs font-semibold hover:bg-sky-500/30">
+          Copy JSON
+        </button>
+        <button id="btn-download-json" class="flex-1 h-10 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold hover:bg-emerald-400">
+          Download .json
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      // ============================================================
+      // STATE & DATA MODEL
+      // ============================================================
+      const STORAGE_KEY = 'laddersim_android_v1';
+
+      const INPUT_ADDRS = Array.from({ length: 8 }, (_, i) => `I:0/${i}`);
+      const OUTPUT_ADDRS = Array.from({ length: 8 }, (_, i) => `Q:0/${i}`);
+      const MEM_ADDRS = Array.from({ length: 8 }, (_, i) => `M:0/${i}`);
+      const TIMER_ADDRS = Array.from({ length: 4 }, (_, i) => `T4:${i}`);
+      const COUNTER_ADDRS = Array.from({ length: 4 }, (_, i) => `C5:${i}`);
+      const INT_ADDRS = Array.from({ length: 4 }, (_, i) => `N7:${i}`);
+      const LIBRARY_KEY = 'laddersim_library_v1';
+
+      const DEFAULT_LABELS = {
+        'I:0/0': 'START', 'I:0/1': 'STOP', 'I:0/2': 'OVERLD', 'I:0/3': 'SENSOR',
+        'I:0/4': 'RESET', 'I:0/5': 'LIMIT', 'I:0/6': 'AUTO', 'I:0/7': 'E-STOP',
+        'Q:0/0': 'MOTOR', 'Q:0/1': 'LAMP1', 'Q:0/2': 'VALVE', 'Q:0/3': 'ALARM',
+        'Q:0/4': 'FAN', 'Q:0/5': 'PUMP', 'Q:0/6': 'GREEN', 'Q:0/7': 'RED',
+      };
+
+      const uid = () => 'id_' + Math.random().toString(36).slice(2, 9);
+      const escHtml = (s) => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+
+      // Program Presets
+      function getPreset(key) {
+        if (key === 'seal_in') {
+          return {
+            labels: { ...DEFAULT_LABELS },
+            inputModes: { 'I:0/0': 'MOM', 'I:0/1': 'MOM', 'I:0/2': 'TOG', 'I:0/3': 'MOM' },
+            rungs: [
+              {
+                id: uid(),
+                comment: 'Motor Start/Stop Seal-In Latch',
+                items: [
+                  {
+                    id: uid(), kind: 'branch',
+                    branches: [
+                      [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0' }],
+                      [{ id: uid(), kind: 'contact', type: 'NO', addr: 'Q:0/0' }],
+                    ]
+                  },
+                  { id: uid(), kind: 'contact', type: 'NC', addr: 'I:0/1' },
+                  { id: uid(), kind: 'contact', type: 'NC', addr: 'I:0/2' },
+                ],
+                output: { id: uid(), type: 'OTE', addr: 'Q:0/0', preset: 1000 }
+              },
+              {
+                id: uid(),
+                comment: 'Run Pilot Lamp',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'Q:0/0' }],
+                output: { id: uid(), type: 'OTE', addr: 'Q:0/6', preset: 1000 }
+              }
+            ]
+          };
+        }
+        if (key === 'timer_delay') {
+          return {
+            labels: { ...DEFAULT_LABELS, 'I:0/0': 'ENABLE', 'Q:0/0': 'DELAYED', 'Q:0/1': 'TIMING' },
+            inputModes: { 'I:0/0': 'TOG', 'I:0/1': 'MOM' },
+            rungs: [
+              {
+                id: uid(),
+                comment: '3.0 Second On-Delay Timer',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0' }],
+                output: { id: uid(), type: 'TON', addr: 'T4:0', preset: 3000 }
+              },
+              {
+                id: uid(),
+                comment: 'Timer Done Lamp',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'T4:0.DN' }],
+                output: { id: uid(), type: 'OTE', addr: 'Q:0/0', preset: 1000 }
+              },
+              {
+                id: uid(),
+                comment: 'Timer Timing Indicator (.TT)',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'T4:0.TT' }],
+                output: { id: uid(), type: 'OTE', addr: 'Q:0/1', preset: 1000 }
+              }
+            ]
+          };
+        }
+        if (key === 'counter_batch') {
+          return {
+            labels: { ...DEFAULT_LABELS, 'I:0/0': 'PULSE', 'I:0/1': 'RESET', 'Q:0/1': 'BATCH OK' },
+            inputModes: { 'I:0/0': 'MOM', 'I:0/1': 'MOM' },
+            rungs: [
+              {
+                id: uid(),
+                comment: 'Count 5 Parts on Rising Edge',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0' }],
+                output: { id: uid(), type: 'CTU', addr: 'C5:0', preset: 5 }
+              },
+              {
+                id: uid(),
+                comment: 'Batch Complete Lamp',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'C5:0.DN' }],
+                output: { id: uid(), type: 'OTE', addr: 'Q:0/1', preset: 1000 }
+              },
+              {
+                id: uid(),
+                comment: 'Reset Counter',
+                items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/1' }],
+                output: { id: uid(), type: 'RES', addr: 'C5:0', preset: 1 }
+              }
+            ]
+          };
+        }
+        // flasher
+        return {
+          labels: { ...DEFAULT_LABELS, 'I:0/0': 'ENABLE', 'Q:0/6': 'GREEN', 'Q:0/7': 'RED' },
+          inputModes: { 'I:0/0': 'TOG' },
+          rungs: [
+            {
+              id: uid(),
+              comment: 'Off-Phase Timer (0.8s)',
+              items: [{ id: uid(), kind: 'contact', type: 'NC', addr: 'T4:1.DN' }],
+              output: { id: uid(), type: 'TON', addr: 'T4:0', preset: 800 }
+            },
+            {
+              id: uid(),
+              comment: 'On-Phase Timer (0.8s)',
+              items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'T4:0.DN' }],
+              output: { id: uid(), type: 'TON', addr: 'T4:1', preset: 800 }
+            },
+            {
+              id: uid(),
+              comment: 'Green Beacon',
+              items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'T4:0.DN' }],
+              output: { id: uid(), type: 'OTE', addr: 'Q:0/6', preset: 1000 }
+            },
+            {
+              id: uid(),
+              comment: 'Red Beacon (Inverse)',
+              items: [{ id: uid(), kind: 'contact', type: 'NC', addr: 'T4:0.DN' }],
+              output: { id: uid(), type: 'OTE', addr: 'Q:0/7', preset: 1000 }
+            }
+          ]
+        };
+      }
+
+      // Runtime State
+      let state = {
+        running: true,
+        soundOn: false,
+        selectedRungIdx: 0,
+        activeTab: 'io',
+        inputs: {},
+        inputModes: {}, // 'MOM' | 'TOG'
+        outputs: {},
+        memory: {},
+        timers: {},   // { 'T4:0': { en, dn, acc, pre } }
+        counters: {}, // { 'C5:0': { cu, dn, acc, pre, prev } }
+        labels: {},
+        forces: {},       // { 'I:0/0': true | false } (absent = AUTO)
+        edgePrev: {},     // { elementId: boolean } for OSR/OSF
+        plant: { boxX: 12, tankPct: 40, feedback: false },
+        analogIn: 25,
+        analogOut: 0,
+        ints: { 'N7:0': 0, 'N7:1': 0, 'N7:2': 0, 'N7:3': 0 },
+        mathPrev: {},
+        trend: [], // array of { i0, q0, tEn, tDn }
+        trendTick: 0,
+        rungs: [],
+        lastScanTime: 0,
+      };
+
+      // Undo / Redo History Stack
+      const undoStack = [];
+      const redoStack = [];
+      function snapshotState() {
+        return JSON.stringify({ labels: state.labels, inputModes: state.inputModes, rungs: state.rungs });
+      }
+      function pushUndo() {
+        undoStack.push(snapshotState());
+        if (undoStack.length > 40) undoStack.shift();
+        redoStack.length = 0;
+        updateUndoRedoUI();
+      }
+      function updateUndoRedoUI() {
+        const u = document.getElementById('btn-undo');
+        const r = document.getElementById('btn-redo');
+        if (u) u.disabled = undoStack.length === 0;
+        if (r) r.disabled = redoStack.length === 0;
+      }
+      function doUndo() {
+        if (undoStack.length === 0) return;
+        redoStack.push(snapshotState());
+        const snap = JSON.parse(undoStack.pop());
+        state.labels = snap.labels || state.labels;
+        state.inputModes = snap.inputModes || state.inputModes;
+        state.rungs = (snap.rungs || []).map(normalizeRung);
+        state.selectedRungIdx = Math.max(0, Math.min(state.selectedRungIdx, state.rungs.length - 1));
+        saveToStorage();
+        renderAll();
+        updateUndoRedoUI();
+        showToast('Undone');
+      }
+      function doRedo() {
+        if (redoStack.length === 0) return;
+        undoStack.push(snapshotState());
+        const snap = JSON.parse(redoStack.pop());
+        state.labels = snap.labels || state.labels;
+        state.inputModes = snap.inputModes || state.inputModes;
+        state.rungs = (snap.rungs || []).map(normalizeRung);
+        state.selectedRungIdx = Math.max(0, Math.min(state.selectedRungIdx, state.rungs.length - 1));
+        saveToStorage();
+        renderAll();
+        updateUndoRedoUI();
+        showToast('Redone');
+      }
+
+      function initRegisters() {
+        INPUT_ADDRS.forEach(a => {
+          if (state.inputs[a] === undefined) state.inputs[a] = false;
+          if (!state.inputModes[a]) state.inputModes[a] = 'TOG';
+        });
+        OUTPUT_ADDRS.forEach(a => state.outputs[a] = false);
+        MEM_ADDRS.forEach(a => state.memory[a] = false);
+        TIMER_ADDRS.forEach(a => state.timers[a] = { en: false, tt: false, dn: false, acc: 0, pre: 1000 });
+        COUNTER_ADDRS.forEach(a => state.counters[a] = { cu: false, dn: false, acc: 0, pre: 5, prev: false });
+        INT_ADDRS.forEach(a => state.ints[a] = 0);
+        state.analogOut = 0;
+        state.mathPrev = {};
+      }
+
+      function normalizeRung(r) {
+        const safeItems = Array.isArray(r.items) ? r.items.map(it => {
+          if (it && it.kind === 'branch' && Array.isArray(it.branches)) {
+            return {
+              id: it.id || uid(),
+              kind: 'branch',
+              branches: it.branches.map(br => Array.isArray(br) ? br.map(n => ({
+                id: n.id || uid(),
+                kind: 'contact',
+                type: ['NO','NC','OSR','OSF','EQU','GRT','LES'].includes(n.type) ? n.type : 'NO',
+                addr: n.addr || 'I:0/0',
+                compareVal: Number(n.compareVal ?? 0),
+              })) : []).filter(br => br.length > 0)
+            };
+          }
+          return {
+            id: (it && it.id) || uid(),
+            kind: 'contact',
+            type: it && ['NO','NC','OSR','OSF','EQU','GRT','LES'].includes(it.type) ? it.type : 'NO',
+            addr: (it && it.addr) || 'I:0/0',
+            compareVal: Number((it && it.compareVal) ?? 0),
+          };
+        }) : [];
+        const out = r.output && typeof r.output === 'object' ? {
+          id: r.output.id || uid(),
+          type: r.output.type || 'OTE',
+          addr: r.output.addr || 'Q:0/0',
+          preset: Math.max(1, Number(r.output.preset) || 1000),
+        } : { id: uid(), type: 'OTE', addr: 'Q:0/0', preset: 1000 };
+        return { id: r.id || uid(), comment: r.comment || '', items: safeItems, output: out };
+      }
+
+      function loadProgram(prog, silent = false) {
+        state.labels = { ...DEFAULT_LABELS, ...(prog.labels || {}) };
+        state.inputModes = { ...(prog.inputModes || {}) };
+        const rawRungs = Array.isArray(prog.rungs) ? prog.rungs : [];
+        state.rungs = rawRungs.length ? rawRungs.map(normalizeRung) : [normalizeRung({})];
+        state.selectedRungIdx = 0;
+        elPowerMap.clear();
+        wirePowerMap.clear();
+        rungPowerOut.clear();
+        state.edgePrev = {};
+        initRegisters();
+        // Reset physical inputs on preset switch
+        INPUT_ADDRS.forEach(a => state.inputs[a] = false);
+        saveToStorage();
+        renderAll();
+        if (!silent) showToast('Program loaded');
+      }
+
+      function saveToStorage() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            labels: state.labels,
+            inputModes: state.inputModes,
+            rungs: state.rungs,
+          }));
+        } catch (e) {}
+      }
+
+      function loadFromStorage() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed.rungs) && parsed.rungs.length > 0) {
+              loadProgram(parsed, true);
+              return true;
+            }
+          }
+        } catch (e) {}
+        return false;
+      }
+
+      // ============================================================
+      // AUDIO FEEDBACK (Subtle Web Audio relay click)
+      // ============================================================
+      let audioCtx = null;
+      function playClick(high = false) {
+        if (!state.soundOn) return;
+        try {
+          if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(high ? 920 : 420, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.032);
+        } catch (e) {}
+      }
+
+      // ============================================================
+      // TOAST HELPER
+      // ============================================================
+      function showToast(msg) {
+        const c = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'toast';
+        el.textContent = msg;
+        c.appendChild(el);
+        setTimeout(() => el.remove(), 2250);
+      }
+
+      // ============================================================
+      // PLC BIT READ / WRITE HELPERS
+      // ============================================================
+      function readBit(addr) {
+        if (!addr) return false;
+        if (Object.prototype.hasOwnProperty.call(state.forces, addr)) return !!state.forces[addr];
+        if (addr.startsWith('I:')) return !!state.inputs[addr];
+        if (addr.startsWith('Q:')) return !!state.outputs[addr];
+        if (addr.startsWith('M:')) return !!state.memory[addr];
+        if (addr.startsWith('T4:')) {
+          const [base, suf] = addr.split('.');
+          const t = state.timers[base];
+          if (!t) return false;
+          if (suf === 'EN') return t.en;
+          if (suf === 'TT') return !!t.tt;
+          return t.dn;
+        }
+        if (addr.startsWith('C5:')) {
+          const [base, suf] = addr.split('.');
+          const c = state.counters[base];
+          if (!c) return false;
+          if (suf === 'CU') return c.cu;
+          return c.dn;
+        }
+        return false;
+      }
+
+      function writeBit(addr, val) {
+        if (!addr) return;
+        const b = Object.prototype.hasOwnProperty.call(state.forces, addr) ? !!state.forces[addr] : !!val;
+        if (addr.startsWith('Q:')) {
+          if (state.outputs[addr] !== b) playClick(b);
+          state.outputs[addr] = b;
+        } else if (addr.startsWith('M:')) {
+          state.memory[addr] = b;
+        }
+      }
+
+      function readAcc(addr) {
+        if (addr === 'AI:0') return state.analogIn;
+        if (addr === 'AO:0') return state.analogOut;
+        const base = (addr || '').split('.')[0];
+        if (base.startsWith('N7:')) return Number(state.ints[base] || 0);
+        if (base.startsWith('T4:') && state.timers[base]) return state.timers[base].acc;
+        if (base.startsWith('C5:') && state.counters[base]) return state.counters[base].acc;
+        return 0;
+      }
+      function writeAcc(addr, val) {
+        const v = Math.round(Number(val) || 0);
+        if (addr === 'AO:0') state.analogOut = Math.max(0, Math.min(100, v));
+        else if (addr && addr.startsWith('N7:')) state.ints[addr] = v;
+      }
+
+      function evalContactNode(node, powerIn) {
+        if (node.type === 'EQU' || node.type === 'GRT' || node.type === 'LES') {
+          const acc = readAcc(node.addr);
+          const cmp = Number(node.compareVal ?? 0);
+          let ok = false;
+          if (node.type === 'EQU') ok = Math.round(acc) === Math.round(cmp);
+          else if (node.type === 'GRT') ok = acc > cmp;
+          else ok = acc < cmp;
+          return powerIn && ok;
+        }
+        const bit = readBit(node.addr);
+        if (node.type === 'OSR') {
+          const prev = !!state.edgePrev[node.id];
+          state.edgePrev[node.id] = bit;
+          return powerIn && bit && !prev;
+        }
+        if (node.type === 'OSF') {
+          const prev = !!state.edgePrev[node.id];
+          state.edgePrev[node.id] = bit;
+          return powerIn && !bit && prev;
+        }
+        const conducts = node.type === 'NC' ? !bit : bit;
+        return powerIn && conducts;
+      }
+
+      // ============================================================
+      // SCAN CYCLE ENGINE (20ms tick)
+      // ============================================================
+      const elPowerMap = new Map(); // elementId -> boolean energized
+      const wirePowerMap = new Map(); // wireKey -> boolean energized
+      const rungPowerOut = new Map(); // rungId -> boolean
+
+      function runScanCycle(dtMs) {
+        const t0 = performance.now();
+        elPowerMap.clear();
+        wirePowerMap.clear();
+
+        // Apply forced output/memory overrides even if no rung writes to them
+        for (const [fAddr, fVal] of Object.entries(state.forces)) {
+          if (fAddr.startsWith('Q:')) state.outputs[fAddr] = !!fVal;
+          else if (fAddr.startsWith('M:')) state.memory[fAddr] = !!fVal;
+        }
+
+        // Track which timers are actively driven this scan so deleted/reassigned timers never keep stuck EN=true
+        const activeTimers = new Set();
+
+        for (const rung of state.rungs) {
+          let power = true; // left rail energized
+          for (const item of rung.items) {
+            wirePowerMap.set('pre_' + item.id, power);
+            if (item.kind === 'contact') {
+              const outP = evalContactNode(item, power);
+              elPowerMap.set(item.id, outP);
+              power = outP;
+            } else if (item.kind === 'branch') {
+              let anyBranchOut = false;
+              for (const b of item.branches) {
+                let bp = power;
+                for (const node of b) {
+                  const outP = evalContactNode(node, bp);
+                  elPowerMap.set(node.id, outP);
+                  bp = outP;
+                }
+                if (bp) anyBranchOut = true;
+              }
+              elPowerMap.set(item.id, anyBranchOut);
+              power = anyBranchOut;
+            }
+          }
+
+          rungPowerOut.set(rung.id, power);
+
+          const out = rung.output;
+          if (!out || out.type === 'NONE') continue;
+
+          if (out.type === 'OTE') {
+            writeBit(out.addr, power);
+            elPowerMap.set(out.id, power);
+          } else if (out.type === 'OTL') {
+            if (power) writeBit(out.addr, true);
+            elPowerMap.set(out.id, readBit(out.addr));
+          } else if (out.type === 'OTU') {
+            if (power) writeBit(out.addr, false);
+            elPowerMap.set(out.id, power);
+          } else if (out.type === 'TON') {
+            const t = state.timers[out.addr];
+            if (t) {
+              activeTimers.add(out.addr);
+              t.pre = Math.max(100, Number(out.preset) || 1000);
+              t.en = power;
+              if (power) {
+                t.acc = Math.min(t.pre, t.acc + dtMs);
+                t.dn = t.acc >= t.pre;
+              } else {
+                t.acc = 0;
+                t.dn = false;
+              }
+              t.tt = power && !t.dn;
+              elPowerMap.set(out.id, t.dn || t.en);
+            }
+          } else if (out.type === 'TOF') {
+            const t = state.timers[out.addr];
+            if (t) {
+              activeTimers.add(out.addr);
+              t.pre = Math.max(100, Number(out.preset) || 1000);
+              t.en = power;
+              if (power) {
+                t.acc = 0;
+                t.dn = true;
+              } else if (t.dn) {
+                t.acc = Math.min(t.pre, t.acc + dtMs);
+                if (t.acc >= t.pre) t.dn = false;
+              }
+              t.tt = !power && t.dn;
+              elPowerMap.set(out.id, t.dn);
+            }
+          } else if (out.type === 'RTO') {
+            const t = state.timers[out.addr];
+            if (t) {
+              activeTimers.add(out.addr);
+              t.pre = Math.max(100, Number(out.preset) || 1000);
+              t.en = power;
+              if (power) {
+                t.acc = Math.min(t.pre, t.acc + dtMs);
+                t.dn = t.acc >= t.pre;
+              }
+              t.tt = power && !t.dn;
+              elPowerMap.set(out.id, t.dn || t.en);
+            }
+          } else if (out.type === 'CTU') {
+            const c = state.counters[out.addr];
+            if (c) {
+              c.pre = Math.max(1, Number(out.preset) || 5);
+              c.cu = power;
+              if (power && !c.prev) {
+                c.acc += 1;
+                if (c.acc >= c.pre) c.dn = true;
+                playClick(c.dn);
+              }
+              c.prev = power;
+              elPowerMap.set(out.id, c.dn || c.cu);
+            }
+          } else if (out.type === 'CTD') {
+            const c = state.counters[out.addr];
+            if (c) {
+              c.pre = Math.max(1, Number(out.preset) || 5);
+              c.cu = power;
+              if (power && !c.prev) {
+                c.acc = Math.max(0, c.acc - 1);
+                c.dn = c.acc <= 0;
+                playClick(c.dn);
+              }
+              c.prev = power;
+              elPowerMap.set(out.id, c.dn || c.cu);
+            }
+          } else if (out.type === 'MOV') {
+            if (power) writeAcc(out.addr, out.preset ?? 0);
+            elPowerMap.set(out.id, power);
+          } else if (out.type === 'ADD' || out.type === 'SUB' || out.type === 'MUL') {
+            const prev = !!state.mathPrev[out.id];
+            if (power && !prev) {
+              const cur = readAcc(out.addr);
+              const k = Number(out.preset ?? 1);
+              if (out.type === 'ADD') writeAcc(out.addr, cur + k);
+              else if (out.type === 'SUB') writeAcc(out.addr, cur - k);
+              else writeAcc(out.addr, cur * k);
+              playClick(true);
+            }
+            state.mathPrev[out.id] = power;
+            elPowerMap.set(out.id, power);
+          } else if (out.type === 'RES') {
+            if (power) {
+              if (out.addr.startsWith('T4:') && state.timers[out.addr]) {
+                state.timers[out.addr].acc = 0;
+                state.timers[out.addr].dn = false;
+                state.timers[out.addr].en = false;
+                state.timers[out.addr].tt = false;
+              } else if (out.addr.startsWith('C5:') && state.counters[out.addr]) {
+                state.counters[out.addr].acc = 0;
+                state.counters[out.addr].dn = false;
+              }
+            }
+            elPowerMap.set(out.id, power);
+          }
+        }
+
+        // Clear EN on any timer no longer driven by a rung (fixes stuck Timer EN bug)
+        TIMER_ADDRS.forEach(tAddr => {
+          if (!activeTimers.has(tAddr) && state.timers[tAddr]) {
+            state.timers[tAddr].en = false;
+            state.timers[tAddr].tt = false;
+          }
+        });
+
+        // Step Plant Simulation physics
+        if (state.outputs['Q:0/0']) {
+          state.plant.boxX = (state.plant.boxX + dtMs * 0.08) % 240;
+        }
+        const filling = !!state.outputs['Q:0/2'];
+        const draining = !!state.outputs['Q:0/5'];
+        if (filling && !draining) state.plant.tankPct = Math.min(100, state.plant.tankPct + dtMs * 0.015);
+        else if (draining && !filling) state.plant.tankPct = Math.max(0, state.plant.tankPct - dtMs * 0.015);
+
+        // Optional closed-loop sensor feedback into PLC inputs (if not forced)
+        if (state.plant.feedback) {
+          const boxAtSensor = state.plant.boxX > 98 && state.plant.boxX < 142;
+          if (!Object.prototype.hasOwnProperty.call(state.forces, 'I:0/3')) state.inputs['I:0/3'] = boxAtSensor;
+          if (!Object.prototype.hasOwnProperty.call(state.forces, 'I:0/5')) state.inputs['I:0/5'] = state.plant.tankPct >= 90;
+          if (!Object.prototype.hasOwnProperty.call(state.forces, 'I:0/6')) state.inputs['I:0/6'] = state.plant.tankPct <= 10;
+        }
+
+        // Sample 10s trend chart (~every 100ms)
+        state.trendTick += dtMs;
+        if (state.trendTick >= 100) {
+          state.trendTick = 0;
+          state.trend.push({
+            i0: readBit('I:0/0') ? 1 : 0,
+            q0: readBit('Q:0/0') ? 1 : 0,
+            tEn: state.timers['T4:0'] && state.timers['T4:0'].en ? 1 : 0,
+            tTt: state.timers['T4:0'] && state.timers['T4:0'].tt ? 1 : 0,
+            tDn: state.timers['T4:0'] && state.timers['T4:0'].dn ? 1 : 0,
+          });
+          if (state.trend.length > 100) state.trend.shift();
+        }
+
+        const elapsed = performance.now() - t0;
+        state.lastScanTime = elapsed;
+        updateLiveDOM();
+      }
+
+      // Lightweight in-place DOM update during scan loop (keeps touch events uninterrupted)
+      function updateLiveDOM() {
+        const isRun = state.running;
+        // Update rails
+        document.querySelectorAll('.rail-left').forEach(el => el.classList.toggle('run', isRun));
+        document.querySelectorAll('.rail-right').forEach(el => el.classList.toggle('run', isRun));
+
+        // Update ladder elements
+        for (const [id, active] of elPowerMap.entries()) {
+          const dom = document.querySelector(`[data-el-id="${id}"]`);
+          if (dom) {
+            dom.classList.toggle('active', !!active && isRun);
+            const accSpan = dom.querySelector('.tc-acc');
+            if (accSpan) {
+              const addr = dom.dataset.addr;
+              if (addr && addr.startsWith('T4:') && state.timers[addr]) {
+                const t = state.timers[addr];
+                accSpan.textContent = `${Math.round(t.acc)}/${t.pre}`;
+                const bar = dom.querySelector('.tc-bar');
+                if (bar) bar.style.width = `${Math.min(100, (t.acc / Math.max(1, t.pre)) * 100)}%`;
+                const enPill = dom.querySelector('.tc-en');
+                if (enPill) {
+                  enPill.classList.toggle('bg-sky-500/25', !!t.en);
+                  enPill.classList.toggle('text-sky-300', !!t.en);
+                  enPill.classList.toggle('bg-slate-800', !t.en);
+                  enPill.classList.toggle('text-slate-500', !t.en);
+                }
+                const ttPill = dom.querySelector('.tc-tt');
+                if (ttPill) {
+                  ttPill.classList.toggle('bg-amber-500/25', !!t.tt);
+                  ttPill.classList.toggle('text-amber-300', !!t.tt);
+                  ttPill.classList.toggle('bg-slate-800', !t.tt);
+                  ttPill.classList.toggle('text-slate-500', !t.tt);
+                }
+                const dnPill = dom.querySelector('.tc-dn');
+                if (dnPill) {
+                  dnPill.classList.toggle('bg-emerald-500/25', !!t.dn);
+                  dnPill.classList.toggle('text-emerald-300', !!t.dn);
+                  dnPill.classList.toggle('bg-slate-800', !t.dn);
+                  dnPill.classList.toggle('text-slate-500', !t.dn);
+                }
+              } else if (addr && addr.startsWith('C5:') && state.counters[addr]) {
+                const c = state.counters[addr];
+                accSpan.textContent = `${c.acc}/${c.pre}`;
+                const bar = dom.querySelector('.tc-bar');
+                if (bar) bar.style.width = `${Math.min(100, (c.acc / Math.max(1, c.pre)) * 100)}%`;
+                const dnPill = dom.querySelector('.tc-dn');
+                if (dnPill) {
+                  dnPill.classList.toggle('bg-emerald-500/25', !!c.dn);
+                  dnPill.classList.toggle('text-emerald-300', !!c.dn);
+                  dnPill.classList.toggle('bg-slate-800', !c.dn);
+                  dnPill.classList.toggle('text-slate-500', !c.dn);
+                }
+              }
+            }
+          }
+        }
+
+        // Update per-element incoming wires
+        for (const [wKey, active] of wirePowerMap.entries()) {
+          const w = document.querySelector(`[data-wire-key="${wKey}"]`);
+          if (w) w.classList.toggle('energized', !!active && isRun);
+        }
+
+        // Update rung output wire
+        for (const [rungId, pOut] of rungPowerOut.entries()) {
+          const w = document.querySelector(`[data-wire-rung="${rungId}"]`);
+          if (w) w.classList.toggle('energized', !!pOut && isRun);
+        }
+
+        // Update live Plant Sim visuals
+        const belt = document.getElementById('plant-belt');
+        const box = document.getElementById('plant-box');
+        const convSt = document.getElementById('plant-conv-status');
+        const beam = document.getElementById('plant-sensor-beam');
+        const motorOn = !!state.outputs['Q:0/0'];
+        if (belt) belt.classList.toggle('running', motorOn && isRun);
+        if (box) box.style.left = `${Math.round(state.plant.boxX)}px`;
+        if (convSt) convSt.textContent = `Q:0/0 MOTOR: ${motorOn ? 'ON' : 'OFF'}`;
+        if (beam && box) {
+          const beltW = belt ? belt.clientWidth || 240 : 240;
+          const mid = beltW / 2;
+          const boxCenter = (state.plant.boxX / 240) * Math.max(120, beltW - 28) + 14;
+          box.style.left = `${Math.round(boxCenter - 14)}px`;
+          const hit = Math.abs(boxCenter - mid) < 18;
+          beam.classList.toggle('bg-emerald-400', hit);
+          beam.classList.toggle('bg-slate-600', !hit);
+        }
+        const tankFill = document.getElementById('plant-tank-fill');
+        const tankPct = document.getElementById('plant-tank-pct');
+        const tankSt = document.getElementById('plant-tank-status');
+        if (tankFill) tankFill.style.height = `${state.plant.tankPct.toFixed(1)}%`;
+        if (tankPct) tankPct.textContent = `${Math.round(state.plant.tankPct)}%`;
+        if (tankSt) {
+          const f = !!state.outputs['Q:0/2'], d = !!state.outputs['Q:0/5'];
+          tankSt.textContent = f && !d ? 'FILLING' : d && !f ? 'DRAINING' : 'IDLE';
+        }
+        const sR = document.getElementById('plant-sig-red');
+        const sA = document.getElementById('plant-sig-amber');
+        const sG = document.getElementById('plant-sig-green');
+        if (sR) sR.style.background = state.outputs['Q:0/7'] ? '#ef4444' : '';
+        if (sR) sR.style.boxShadow = state.outputs['Q:0/7'] ? '0 0 12px #ef4444' : '';
+        if (sA) sA.style.background = state.outputs['Q:0/1'] ? '#f59e0b' : '';
+        if (sA) sA.style.boxShadow = state.outputs['Q:0/1'] ? '0 0 12px #f59e0b' : '';
+        if (sG) sG.style.background = state.outputs['Q:0/6'] ? '#10b981' : '';
+        if (sG) sG.style.boxShadow = state.outputs['Q:0/6'] ? '0 0 12px #10b981' : '';
+
+        // Update Analog Out AO:0 & N7 ints
+        const aoVal = document.getElementById('ao0-val');
+        const aoBar = document.getElementById('ao0-bar');
+        if (aoVal) aoVal.textContent = `${state.analogOut}%`;
+        if (aoBar) aoBar.style.width = `${state.analogOut}%`;
+        INT_ADDRS.forEach(a => {
+          const el = document.querySelector(`[data-int-val="${a}"]`);
+          if (el) el.textContent = state.ints[a] || 0;
+        });
+
+        // Reflect sensor-feedback driven input LEDs cleanly on I/O panel
+        ['I:0/3', 'I:0/5', 'I:0/6'].forEach(a => {
+          if (state.plant.feedback && !Object.prototype.hasOwnProperty.call(state.forces, a)) {
+            const led = document.querySelector(`[data-in-led="${a}"]`);
+            const card = document.querySelector(`[data-in-card="${a}"]`);
+            if (led) led.classList.toggle('on', !!state.inputs[a]);
+            if (card) card.classList.toggle('on', !!state.inputs[a]);
+          }
+        });
+
+        drawTrendChart();
+
+        // Update live scan execution readout
+        const scanEl = document.getElementById('scan-ms');
+        if (scanEl) scanEl.textContent = isRun ? `${Math.max(0.1, state.lastScanTime).toFixed(1)}ms` : 'PAUSED';
+
+        // Update branch borders
+        state.rungs.forEach(r => {
+          r.items.forEach(it => {
+            if (it.kind === 'branch') {
+              const bDom = document.querySelector(`[data-branch-id="${it.id}"]`);
+              if (bDom) {
+                const bActive = !!elPowerMap.get(it.id) && isRun;
+                const bIn = !!wirePowerMap.get('pre_' + it.id);
+                bDom.classList.toggle('energized-left', bIn && isRun);
+                bDom.classList.toggle('energized-right', bActive);
+              }
+            }
+          });
+        });
+
+        // Update Outputs LEDs
+        OUTPUT_ADDRS.forEach(addr => {
+          const led = document.querySelector(`[data-out-led="${addr}"]`);
+          const card = document.querySelector(`[data-out-card="${addr}"]`);
+          const on = !!state.outputs[addr];
+          if (led) led.classList.toggle('on', on);
+          if (card) card.classList.toggle('border-emerald-500/60', on);
+        });
+
+        // Update Memory LEDs
+        MEM_ADDRS.forEach(addr => {
+          const led = document.querySelector(`[data-mem-led="${addr}"]`);
+          if (led) led.classList.toggle('on', !!state.memory[addr]);
+        });
+
+        // Update Timer monitor bars
+        TIMER_ADDRS.forEach(addr => {
+          const t = state.timers[addr];
+          const val = document.querySelector(`[data-tmr-val="${addr}"]`);
+          const bar = document.querySelector(`[data-tmr-bar="${addr}"]`);
+          const en = document.querySelector(`[data-tmr-en="${addr}"]`);
+          const tt = document.querySelector(`[data-tmr-tt="${addr}"]`);
+          const dn = document.querySelector(`[data-tmr-dn="${addr}"]`);
+          if (val) val.textContent = `${Math.round(t.acc)} / ${t.pre} ms`;
+          if (bar) bar.style.width = `${Math.min(100, (t.acc / Math.max(1, t.pre)) * 100)}%`;
+          if (en) {
+            en.classList.toggle('bg-sky-500/25', !!t.en);
+            en.classList.toggle('text-sky-300', !!t.en);
+            en.classList.toggle('bg-slate-800', !t.en);
+            en.classList.toggle('text-slate-500', !t.en);
+          }
+          if (tt) {
+            tt.classList.toggle('bg-amber-500/25', !!t.tt);
+            tt.classList.toggle('text-amber-300', !!t.tt);
+            tt.classList.toggle('bg-slate-800', !t.tt);
+            tt.classList.toggle('text-slate-500', !t.tt);
+          }
+          if (dn) {
+            dn.classList.toggle('bg-emerald-500/25', t.dn);
+            dn.classList.toggle('text-emerald-300', t.dn);
+            dn.classList.toggle('bg-slate-800', !t.dn);
+            dn.classList.toggle('text-slate-500', !t.dn);
+          }
+        });
+
+        // Update Counter monitor bars
+        COUNTER_ADDRS.forEach(addr => {
+          const c = state.counters[addr];
+          const val = document.querySelector(`[data-cnt-val="${addr}"]`);
+          const bar = document.querySelector(`[data-cnt-bar="${addr}"]`);
+          const dn = document.querySelector(`[data-cnt-dn="${addr}"]`);
+          if (val) val.textContent = `${c.acc} / ${c.pre}`;
+          if (bar) bar.style.width = `${Math.min(100, (c.acc / Math.max(1, c.pre)) * 100)}%`;
+          if (dn) {
+            dn.classList.toggle('bg-purple-500/25', c.dn);
+            dn.classList.toggle('text-purple-300', c.dn);
+            dn.classList.toggle('bg-slate-800', !c.dn);
+            dn.classList.toggle('text-slate-500', !c.dn);
+          }
+        });
+      }
+
+      // ============================================================
+      // RENDERING
+      // ============================================================
+      function symForContact(type) {
+        if (type === 'NC') return ']/[';
+        if (type === 'OSR') return ']↑[';
+        if (type === 'OSF') return ']↓[';
+        if (type === 'EQU') return '==';
+        if (type === 'GRT') return '>';
+        if (type === 'LES') return '<';
+        return '] [';
+      }
+
+      function symForOutput(type) {
+        if (type === 'OTL') return '(S)';
+        if (type === 'OTU') return '(R)';
+        if (type === 'OTE') return '( )';
+        return type;
+      }
+
+      function renderRungs() {
+        const container = document.getElementById('rungs-container');
+        container.innerHTML = '';
+
+        state.rungs.forEach((rung, rIdx) => {
+          const isSelectedRung = rIdx === state.selectedRungIdx;
+          const row = document.createElement('div');
+          row.className = `flex items-stretch border-b border-plc-border/50 last:border-b-0 transition ${isSelectedRung ? 'bg-sky-500/[0.04]' : ''}`;
+          row.addEventListener('click', (e) => {
+            if (e.target === row || e.target.closest('.rung-header')) {
+              state.selectedRungIdx = rIdx;
+              document.getElementById('palette-target-rung').textContent = String(rIdx).padStart(3, '0');
+              renderRungs();
+            }
+          });
+
+          // Left rail
+          const lRail = document.createElement('div');
+          lRail.className = 'rail-left' + (state.running ? ' run' : '');
+          row.appendChild(lRail);
+
+          // Center rung content
+          const body = document.createElement('div');
+          body.className = 'flex-1 min-w-0 py-2 px-2 sm:px-3';
+
+          // Rung header bar
+          const hdr = document.createElement('div');
+          hdr.className = 'rung-header flex items-center justify-between gap-2 mb-1.5 cursor-pointer';
+          hdr.innerHTML = `
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded ${isSelectedRung ? 'bg-sky-500/25 text-sky-300 border border-sky-500/40' : 'bg-slate-800 text-slate-400'}">${String(rIdx).padStart(3, '0')}</span>
+              <span class="text-[11px] text-slate-400 truncate">${escHtml(rung.comment) || 'Tap to select rung'}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-act="comment-rung" data-ridx="${rIdx}" class="h-6 px-1.5 rounded bg-plc-card border border-plc-border hover:border-sky-400/60 text-[10px] text-slate-400 hover:text-sky-300" title="Edit Comment">✎</button>
+              <button data-act="move-up" data-ridx="${rIdx}" ${rIdx === 0 ? 'disabled' : ''} class="w-6 h-6 rounded bg-plc-card border border-plc-border hover:border-sky-400/60 text-[10px] text-slate-400 hover:text-white disabled:opacity-30" title="Move Rung Up">▲</button>
+              <button data-act="move-down" data-ridx="${rIdx}" ${rIdx === state.rungs.length - 1 ? 'disabled' : ''} class="w-6 h-6 rounded bg-plc-card border border-plc-border hover:border-sky-400/60 text-[10px] text-slate-400 hover:text-white disabled:opacity-30" title="Move Rung Down">▼</button>
+              <button data-act="add-contact" data-ridx="${rIdx}" class="w-6 h-6 rounded bg-plc-card border border-plc-border hover:border-emerald-400/60 flex items-center justify-center text-slate-300 hover:text-emerald-300" title="Add Contact">
+                <span class="text-[11px] font-bold">+</span>
+              </button>
+              <button data-act="del-rung" data-ridx="${rIdx}" class="w-6 h-6 rounded bg-plc-card border border-plc-border hover:border-rose-400/60 flex items-center justify-center text-slate-400 hover:text-rose-300" title="Delete Rung">
+                <span class="text-[11px]">×</span>
+              </button>
+            </div>
+          `;
+          body.appendChild(hdr);
+
+          // Ladder diagram flex line
+          const line = document.createElement('div');
+          line.className = 'flex items-center min-h-[60px] overflow-x-auto pb-1';
+
+          // Series items
+          rung.items.forEach((item, iIdx) => {
+            // Wire segment before item
+            const w = document.createElement('div');
+            w.className = 'wire h-[2.5px] w-3 shrink-0';
+            w.dataset.wireKey = 'pre_' + item.id;
+            line.appendChild(w);
+
+            if (item.kind === 'contact') {
+              const el = buildContactEl(item, rIdx, iIdx, null, null);
+              line.appendChild(el);
+            } else if (item.kind === 'branch') {
+              const bg = document.createElement('div');
+              bg.className = 'branch-group shrink-0';
+              bg.dataset.branchId = item.id;
+              item.branches.forEach((branchNodes, bIdx) => {
+                const brRow = document.createElement('div');
+                brRow.className = 'flex items-center gap-1';
+                branchNodes.forEach((node, nIdx) => {
+                  brRow.appendChild(buildContactEl(node, rIdx, iIdx, bIdx, nIdx));
+                });
+                bg.appendChild(brRow);
+              });
+              line.appendChild(bg);
+            }
+          });
+
+          // Connecting horizontal wire to right output
+          const midWire = document.createElement('div');
+          midWire.className = 'wire h-[2.5px] flex-1 min-w-[20px]';
+          midWire.dataset.wireRung = rung.id;
+          line.appendChild(midWire);
+
+          // Output coil / timer / counter box
+          if (rung.output) {
+            const outEl = buildOutputEl(rung.output, rIdx);
+            line.appendChild(outEl);
+          }
+
+          // Final short wire to right rail
+          const endWire = document.createElement('div');
+          endWire.className = 'wire h-[2.5px] w-2.5 shrink-0';
+          line.appendChild(endWire);
+
+          body.appendChild(line);
+          row.appendChild(body);
+
+          // Right rail
+          const rRail = document.createElement('div');
+          rRail.className = 'rail-right' + (state.running ? ' run' : '');
+          row.appendChild(rRail);
+
+          container.appendChild(row);
+        });
+
+        // Attach rung action buttons
+        container.querySelectorAll('[data-act="add-contact"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const rIdx = Number(btn.dataset.ridx);
+            state.selectedRungIdx = rIdx;
+            addContactToRung(rIdx, 'NO');
+          });
+        });
+        container.querySelectorAll('[data-act="move-up"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const rIdx = Number(btn.dataset.ridx);
+            if (rIdx <= 0) return;
+            pushUndo();
+            const tmp = state.rungs[rIdx - 1];
+            state.rungs[rIdx - 1] = state.rungs[rIdx];
+            state.rungs[rIdx] = tmp;
+            state.selectedRungIdx = rIdx - 1;
+            saveToStorage();
+            renderRungs();
+          });
+        });
+        container.querySelectorAll('[data-act="move-down"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const rIdx = Number(btn.dataset.ridx);
+            if (rIdx >= state.rungs.length - 1) return;
+            pushUndo();
+            const tmp = state.rungs[rIdx + 1];
+            state.rungs[rIdx + 1] = state.rungs[rIdx];
+            state.rungs[rIdx] = tmp;
+            state.selectedRungIdx = rIdx + 1;
+            saveToStorage();
+            renderRungs();
+          });
+        });
+        container.querySelectorAll('[data-act="comment-rung"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const rIdx = Number(btn.dataset.ridx);
+            const span = btn.closest('.rung-header').querySelector('span.truncate');
+            const input = document.createElement('input');
+            input.type = 'text';
+            input.maxLength = 42;
+            input.value = state.rungs[rIdx].comment || '';
+            input.className = 'h-6 px-2 rounded bg-plc-bg border border-sky-400 text-[11px] text-white outline-none w-40 sm:w-56';
+            span.replaceWith(input);
+            input.focus();
+            input.select();
+            let cancelled = false;
+            const finish = () => {
+              if (cancelled) return;
+              pushUndo();
+              state.rungs[rIdx].comment = input.value.trim();
+              saveToStorage();
+              renderRungs();
+            };
+            input.addEventListener('blur', finish, { once: true });
+            input.addEventListener('keydown', (ke) => {
+              if (ke.key === 'Enter') input.blur();
+              else if (ke.key === 'Escape') {
+                cancelled = true;
+                renderRungs();
+              }
+            });
+          });
+        });
+        container.querySelectorAll('[data-act="del-rung"]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const rIdx = Number(btn.dataset.ridx);
+            if (state.rungs.length <= 1) {
+              showToast('Keep at least 1 rung');
+              return;
+            }
+            pushUndo();
+            state.rungs.splice(rIdx, 1);
+            state.selectedRungIdx = Math.max(0, Math.min(state.selectedRungIdx, state.rungs.length - 1));
+            saveToStorage();
+            renderRungs();
+            showToast('Rung deleted');
+          });
+        });
+
+        document.getElementById('palette-target-rung').textContent = String(state.selectedRungIdx).padStart(3, '0');
+        updateLiveDOM();
+      }
+
+      function buildContactEl(node, rIdx, iIdx, bIdx, nIdx) {
+        const el = document.createElement('div');
+        el.className = 'lad-el shrink-0';
+        el.dataset.elId = node.id;
+        el.dataset.addr = node.addr;
+        const lbl = state.labels[node.addr.split('.')[0]] || '';
+        const isCmp = ['EQU', 'GRT', 'LES'].includes(node.type);
+        const subText = isCmp ? String(node.compareVal ?? 0) : lbl;
+        const forced = Object.prototype.hasOwnProperty.call(state.forces, node.addr);
+        el.innerHTML = `
+          <div class="lad-addr">${node.addr}${forced ? ' <span class="text-amber-400">F</span>' : ''}</div>
+          <div class="lad-sym ${isCmp ? 'text-cyan-300 text-xs' : ''}">${symForContact(node.type)}</div>
+          <div class="lad-tag">${escHtml(subText)}</div>
+        `;
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.selectedRungIdx = rIdx;
+          openInspector({ kind: 'contact', rIdx, iIdx, bIdx, nIdx, node });
+        });
+        return el;
+      }
+
+      function buildOutputEl(out, rIdx) {
+        const el = document.createElement('div');
+        const isMath = ['MOV', 'ADD', 'SUB', 'MUL'].includes(out.type);
+        const isBox = ['TON', 'TOF', 'RTO', 'CTU', 'CTD', 'RES', 'MOV', 'ADD', 'SUB', 'MUL'].includes(out.type);
+        el.className = 'lad-el shrink-0' + (isBox ? ' output-box' : '');
+        el.dataset.elId = out.id;
+        el.dataset.addr = out.addr;
+        const lbl = state.labels[out.addr.split('.')[0]] || '';
+
+        if (isMath) {
+          el.innerHTML = `
+            <div class="flex items-center justify-between w-full gap-1 mb-0.5">
+              <span class="font-mono text-[10px] font-bold text-cyan-300">${out.type}</span>
+              <span class="font-mono text-[9.5px] text-slate-300">${out.addr}</span>
+            </div>
+            <div class="font-mono text-[9.5px] text-slate-400">Val: <span class="text-white">${out.preset ?? 0}</span></div>
+          `;
+        } else if (isBox && out.type !== 'RES') {
+          const isT = out.type === 'TON' || out.type === 'TOF' || out.type === 'RTO';
+          const reg = isT ? state.timers[out.addr] : state.counters[out.addr];
+          const acc = reg ? Math.round(reg.acc) : 0;
+          const pre = out.preset || (isT ? 1000 : 5);
+          const pct = Math.min(100, (acc / Math.max(1, pre)) * 100);
+          el.innerHTML = `
+            <div class="flex items-center justify-between w-full gap-1 mb-0.5">
+              <span class="font-mono text-[10px] font-bold text-amber-300">${out.type}</span>
+              <span class="font-mono text-[9.5px] text-slate-300">${out.addr}</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden my-1">
+              <div class="tc-bar h-full bg-emerald-400 transition-all duration-75" style="width:${pct}%"></div>
+            </div>
+            <div class="flex items-center justify-between w-full gap-1">
+              <span class="tc-acc font-mono text-[9.5px] text-slate-400">${acc}/${pre}</span>
+              <span class="flex items-center gap-0.5">
+                ${isT ? `<span class="tc-en font-mono text-[8px] font-bold px-1 rounded ${reg && reg.en ? 'bg-sky-500/25 text-sky-300' : 'bg-slate-800 text-slate-500'}">EN</span><span class="tc-tt font-mono text-[8px] font-bold px-1 rounded ${reg && reg.tt ? 'bg-amber-500/25 text-amber-300' : 'bg-slate-800 text-slate-500'}">TT</span>` : ''}
+                <span class="tc-dn font-mono text-[8px] font-bold px-1 rounded ${reg && reg.dn ? 'bg-emerald-500/25 text-emerald-300' : 'bg-slate-800 text-slate-500'}">DN</span>
+              </span>
+            </div>
+          `;
+        } else if (out.type === 'RES') {
+          el.innerHTML = `
+            <div class="lad-addr">${out.addr}</div>
+            <div class="lad-sym text-rose-300 text-xs">(RES)</div>
+            <div class="lad-tag">RESET</div>
+          `;
+        } else {
+          el.innerHTML = `
+            <div class="lad-addr">${out.addr}</div>
+            <div class="lad-sym">${symForOutput(out.type)}</div>
+            <div class="lad-tag">${escHtml(lbl)}</div>
+          `;
+        }
+
+        el.addEventListener('click', (e) => {
+          e.stopPropagation();
+          state.selectedRungIdx = rIdx;
+          openInspector({ kind: 'output', rIdx, node: out });
+        });
+        return el;
+      }
+
+      function renderIOPanel() {
+        const inGrid = document.getElementById('io-inputs-grid');
+        const outGrid = document.getElementById('io-outputs-grid');
+        inGrid.innerHTML = '';
+        outGrid.innerHTML = '';
+
+        const FB_INPUTS = new Set(['I:0/3', 'I:0/5', 'I:0/6']);
+        INPUT_ADDRS.forEach(addr => {
+          const mode = state.inputModes[addr] || 'TOG';
+          const isForced = Object.prototype.hasOwnProperty.call(state.forces, addr);
+          const isFbDriven = state.plant.feedback && !isForced && FB_INPUTS.has(addr);
+          const isOn = isForced ? !!state.forces[addr] : !!state.inputs[addr];
+          const lbl = state.labels[addr] || '';
+
+          const wrap = document.createElement('div');
+          wrap.className = `io-btn no-select rounded-xl border border-plc-border bg-plc-card p-1.5 flex flex-col items-center gap-1 cursor-pointer ${isOn ? 'on' : ''}`;
+          wrap.dataset.inCard = addr;
+          if (isFbDriven) wrap.title = 'Driven by Plant Sensor Feedback (disable in T/C/M → Plant or use Force)';
+
+          wrap.innerHTML = `
+            <div class="w-full flex items-center justify-between px-0.5">
+              <span class="font-mono text-[9.5px] font-bold text-slate-300">${addr.replace('I:0/', 'I')}${isForced ? ' <span class="text-amber-400">F</span>' : (isFbDriven ? ' <span class="text-emerald-400 text-[8px]">SIM</span>' : '')}</span>
+              <span data-mode-badge="${addr}" class="text-[8px] font-mono px-1 rounded ${mode === 'MOM' ? 'bg-amber-500/20 text-amber-300' : 'bg-sky-500/20 text-sky-300'}" title="Tap badge to switch MOM/TOG">${mode}</span>
+            </div>
+            <div class="led ${isOn ? 'on' : ''}" data-in-led="${addr}"></div>
+            <div class="text-[9.5px] font-semibold text-slate-200 truncate w-full text-center">${escHtml(lbl) || '—'}</div>
+          `;
+
+          const badge = wrap.querySelector('[data-mode-badge]');
+          badge.addEventListener('pointerdown', (e) => e.stopPropagation());
+          badge.addEventListener('click', (e) => {
+            e.stopPropagation();
+            state.inputModes[addr] = state.inputModes[addr] === 'MOM' ? 'TOG' : 'MOM';
+            state.inputs[addr] = false;
+            saveToStorage();
+            renderIOPanel();
+          });
+
+          const setInput = (val) => {
+            if (Object.prototype.hasOwnProperty.call(state.forces, addr)) return;
+            state.inputs[addr] = val;
+            wrap.classList.toggle('on', val);
+            wrap.querySelector('[data-in-led]').classList.toggle('on', val);
+            playClick(val);
+          };
+
+          // Pointer events handle both Android touch and mouse smoothly
+          wrap.addEventListener('pointerdown', (e) => {
+            if (e.target === badge) return;
+            e.preventDefault();
+            if (isForced) {
+              showToast(`${addr} is forced ${state.forces[addr] ? 'ON' : 'OFF'}`);
+              return;
+            }
+            if (state.plant.feedback && FB_INPUTS.has(addr)) {
+              showToast(`${addr} is driven by Plant Sensor Feedback`);
+              return;
+            }
+            if (state.inputModes[addr] === 'MOM') {
+              setInput(true);
+            } else {
+              setInput(!state.inputs[addr]);
+            }
+          });
+          wrap.addEventListener('pointerup', () => {
+            if (state.inputModes[addr] === 'MOM' && state.inputs[addr]) {
+              setInput(false);
+            }
+          });
+          wrap.addEventListener('pointerleave', () => {
+            if (state.inputModes[addr] === 'MOM' && state.inputs[addr]) {
+              setInput(false);
+            }
+          });
+          wrap.addEventListener('pointercancel', () => {
+            if (state.inputModes[addr] === 'MOM' && state.inputs[addr]) {
+              setInput(false);
+            }
+          });
+
+          inGrid.appendChild(wrap);
+        });
+
+        OUTPUT_ADDRS.forEach(addr => {
+          const isOn = !!state.outputs[addr];
+          const lbl = state.labels[addr] || '';
+          const card = document.createElement('div');
+          card.className = 'rounded-xl border border-plc-border bg-[#0f172a] p-1.5 flex flex-col items-center gap-1';
+          card.dataset.outCard = addr;
+          card.innerHTML = `
+            <span class="font-mono text-[9.5px] font-bold text-slate-400 self-start px-0.5">${addr.replace('Q:0/', 'Q')}</span>
+            <div class="led amber ${isOn ? 'on' : ''}" data-out-led="${addr}"></div>
+            <div class="text-[9.5px] font-semibold text-slate-300 truncate w-full text-center">${escHtml(lbl) || '—'}</div>
+          `;
+          outGrid.appendChild(card);
+        });
+      }
+
+      function renderDataMonitor() {
+        const tList = document.getElementById('timers-list');
+        const cList = document.getElementById('counters-list');
+        const mGrid = document.getElementById('memory-grid');
+        tList.innerHTML = '';
+        cList.innerHTML = '';
+        mGrid.innerHTML = '';
+
+        TIMER_ADDRS.forEach(addr => {
+          const t = state.timers[addr];
+          const div = document.createElement('div');
+          div.className = 'p-2 rounded-lg bg-plc-card border border-plc-border';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-[11px] mb-1">
+              <span class="font-mono font-bold text-amber-300">${addr}</span>
+              <div class="flex items-center gap-1.5">
+                <span data-tmr-val="${addr}" class="font-mono text-[10px] text-slate-300">${Math.round(t.acc)} / ${t.pre} ms</span>
+                <span data-tmr-en="${addr}" class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${t.en ? 'bg-sky-500/25 text-sky-300' : 'bg-slate-800 text-slate-500'}">EN</span>
+                <span data-tmr-tt="${addr}" class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${t.tt ? 'bg-amber-500/25 text-amber-300' : 'bg-slate-800 text-slate-500'}">TT</span>
+                <span data-tmr-dn="${addr}" class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${t.dn ? 'bg-emerald-500/25 text-emerald-300' : 'bg-slate-800 text-slate-500'}">DN</span>
+              </div>
+            </div>
+            <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div data-tmr-bar="${addr}" class="h-full bg-amber-400 transition-all duration-75" style="width:${Math.min(100, (t.acc / Math.max(1, t.pre)) * 100)}%"></div>
+            </div>
+          `;
+          tList.appendChild(div);
+        });
+
+        COUNTER_ADDRS.forEach(addr => {
+          const c = state.counters[addr];
+          const div = document.createElement('div');
+          div.className = 'p-2 rounded-lg bg-plc-card border border-plc-border';
+          div.innerHTML = `
+            <div class="flex items-center justify-between text-[11px] mb-1">
+              <span class="font-mono font-bold text-purple-300">${addr}</span>
+              <div class="flex items-center gap-1">
+                <button data-cnt-zero="${addr}" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 font-mono text-[9px] text-slate-300" title="Set ACC to 0">0</button>
+                <button data-cnt-load="${addr}" class="px-1.5 py-0.5 rounded bg-purple-500/20 hover:bg-purple-500/35 border border-purple-500/30 font-mono text-[9px] text-purple-300" title="Load PRE into ACC (for CTD)">PRE</button>
+                <span data-cnt-val="${addr}" class="font-mono text-[10px] text-slate-300 ml-1">${c.acc} / ${c.pre}</span>
+                <span data-cnt-dn="${addr}" class="px-1.5 py-0.5 rounded font-mono text-[9px] font-bold ${c.dn ? 'bg-purple-500/25 text-purple-300' : 'bg-slate-800 text-slate-500'}">DN</span>
+              </div>
+            </div>
+            <div class="h-1.5 bg-slate-800 rounded-full overflow-hidden">
+              <div data-cnt-bar="${addr}" class="h-full bg-purple-400 transition-all duration-75" style="width:${Math.min(100, (c.acc / Math.max(1, c.pre)) * 100)}%"></div>
+            </div>
+          `;
+          div.querySelector('[data-cnt-zero]').addEventListener('click', () => {
+            c.acc = 0;
+            c.dn = false;
+            updateLiveDOM();
+            showToast(`${addr}.ACC = 0`);
+          });
+          div.querySelector('[data-cnt-load]').addEventListener('click', () => {
+            c.acc = c.pre;
+            c.dn = false;
+            updateLiveDOM();
+            showToast(`${addr}.ACC = ${c.pre}`);
+          });
+          cList.appendChild(div);
+        });
+
+        MEM_ADDRS.forEach(addr => {
+          const div = document.createElement('div');
+          div.className = 'p-1.5 rounded-lg bg-plc-card border border-plc-border flex flex-col items-center gap-1';
+          div.innerHTML = `
+            <span class="font-mono text-[9.5px] font-bold text-slate-300">${addr.replace('M:0/', 'M')}</span>
+            <div class="led ${state.memory[addr] ? 'on' : ''}" data-mem-led="${addr}"></div>
+          `;
+          mGrid.appendChild(div);
+        });
+
+        const nGrid = document.getElementById('int-regs-grid');
+        if (nGrid) {
+          nGrid.innerHTML = '';
+          INT_ADDRS.forEach(addr => {
+            const div = document.createElement('div');
+            div.className = 'p-1.5 rounded-lg bg-plc-card border border-plc-border flex flex-col items-center';
+            div.innerHTML = `
+              <span class="font-mono text-[9px] text-slate-400">${addr}</span>
+              <span data-int-val="${addr}" class="font-mono text-xs font-bold text-cyan-300">${state.ints[addr] || 0}</span>
+            `;
+            nGrid.appendChild(div);
+          });
+        }
+      }
+
+      function drawTrendChart() {
+        const canvas = document.getElementById('trend-canvas');
+        if (!canvas || canvas.offsetParent === null) return;
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width, h = canvas.height;
+        ctx.clearRect(0, 0, w, h);
+        // Subtle grid
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+        ctx.lineWidth = 1;
+        const rows = 5;
+        for (let r = 1; r < rows; r++) {
+          ctx.beginPath(); ctx.moveTo(0, (h / rows) * r); ctx.lineTo(w, (h / rows) * r); ctx.stroke();
+        }
+        const channels = [
+          { key: 'i0', color: '#34d399', row: 0 },
+          { key: 'q0', color: '#fbbf24', row: 1 },
+          { key: 'tEn', color: '#38bdf8', row: 2 },
+          { key: 'tTt', color: '#fb923c', row: 3 },
+          { key: 'tDn', color: '#c084fc', row: 4 },
+        ];
+        const data = state.trend;
+        if (data.length < 2) return;
+        const stepX = w / 99;
+        const laneH = h / rows;
+        channels.forEach(ch => {
+          const baseY = (ch.row + 1) * laneH - 5;
+          const highY = ch.row * laneH + 5;
+          ctx.strokeStyle = ch.color;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          data.forEach((pt, idx) => {
+            const x = idx * stepX;
+            const y = pt[ch.key] ? highY : baseY;
+            if (idx === 0) ctx.moveTo(x, y);
+            else {
+              const prevY = data[idx - 1][ch.key] ? highY : baseY;
+              ctx.lineTo(x, prevY);
+              ctx.lineTo(x, y);
+            }
+          });
+          ctx.stroke();
+        });
+      }
+
+      function renderForceList() {
+        const list = document.getElementById('force-list');
+        if (!list) return;
+        list.innerHTML = '';
+        const addrs = [...INPUT_ADDRS, ...OUTPUT_ADDRS, ...MEM_ADDRS];
+        addrs.forEach(addr => {
+          const hasForce = Object.prototype.hasOwnProperty.call(state.forces, addr);
+          const fVal = state.forces[addr];
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-plc-card border border-plc-border';
+          const lbl = state.labels[addr] || '';
+          row.innerHTML = `
+            <div class="min-w-0">
+              <span class="font-mono text-[11px] font-bold text-slate-200">${addr}</span>
+              <span class="text-[10px] text-slate-400 ml-1">${lbl}</span>
+            </div>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-faddr="${addr}" data-fval="auto" class="force-pill ${!hasForce ? 'active-auto' : ''}">AUTO</button>
+              <button data-faddr="${addr}" data-fval="on" class="force-pill ${hasForce && fVal === true ? 'active-on' : ''}">ON</button>
+              <button data-faddr="${addr}" data-fval="off" class="force-pill ${hasForce && fVal === false ? 'active-off' : ''}">OFF</button>
+            </div>
+          `;
+          row.querySelectorAll('.force-pill').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const a = btn.dataset.faddr;
+              const v = btn.dataset.fval;
+              if (v === 'auto') {
+                delete state.forces[a];
+              } else {
+                const boolVal = (v === 'on');
+                state.forces[a] = boolVal;
+                if (a.startsWith('Q:')) state.outputs[a] = boolVal;
+                else if (a.startsWith('M:')) state.memory[a] = boolVal;
+              }
+              renderForceList();
+              renderIOPanel();
+              renderRungs();
+              updateLiveDOM();
+            });
+          });
+          list.appendChild(row);
+        });
+      }
+
+      function renderAll() {
+        renderRungs();
+        renderIOPanel();
+        renderDataMonitor();
+        renderForceList();
+        updateUndoRedoUI();
+        if (window.lucide) lucide.createIcons();
+      }
+
+      // ============================================================
+      // EDITING & INSPECTOR MODAL
+      // ============================================================
+      let currentEdit = null;
+
+      function addContactToRung(rIdx, type = 'NO') {
+        const rung = state.rungs[rIdx];
+        if (!rung) return;
+        pushUndo();
+        const isCmp = ['EQU', 'GRT', 'LES'].includes(type);
+        rung.items.push({
+          id: uid(),
+          kind: 'contact',
+          type,
+          addr: isCmp ? 'T4:0' : 'I:0/0',
+          compareVal: isCmp ? 1000 : 0
+        });
+        saveToStorage();
+        renderRungs();
+        showToast(`Added ${type} to Rung ${String(rIdx).padStart(3, '0')}`);
+      }
+
+      function addBranchToRung(rIdx) {
+        const rung = state.rungs[rIdx];
+        if (!rung) return;
+        pushUndo();
+        rung.items.push({
+          id: uid(),
+          kind: 'branch',
+          branches: [
+            [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0', compareVal: 0 }],
+            [{ id: uid(), kind: 'contact', type: 'NO', addr: 'Q:0/0', compareVal: 0 }],
+          ]
+        });
+        saveToStorage();
+        renderRungs();
+        showToast(`Added OR branch to Rung ${String(rIdx).padStart(3, '0')}`);
+      }
+
+      function setOutputForRung(rIdx, type) {
+        const rung = state.rungs[rIdx];
+        if (!rung) return;
+        pushUndo();
+        let addr = 'Q:0/0';
+        let preset = 1000;
+        if (type === 'TON' || type === 'TOF' || type === 'RTO') { addr = 'T4:0'; preset = 2000; }
+        else if (type === 'CTU' || type === 'CTD') { addr = 'C5:0'; preset = 5; }
+        else if (['MOV', 'ADD', 'SUB', 'MUL'].includes(type)) { addr = 'N7:0'; preset = type === 'MOV' ? 50 : 1; }
+        else if (type === 'RES') { addr = 'C5:0'; preset = 1; }
+        rung.output = { id: uid(), type, addr, preset };
+        saveToStorage();
+        renderRungs();
+        showToast(`Set output to ${type}`);
+      }
+
+      function populateAddrOptions(type, selectedAddr) {
+        const sel = document.getElementById('insp-addr');
+        let list = [];
+        if (['NO', 'NC', 'OSR', 'OSF'].includes(type)) {
+          list = [
+            ...INPUT_ADDRS, ...OUTPUT_ADDRS, ...MEM_ADDRS,
+            ...TIMER_ADDRS.flatMap(t => [`${t}.DN`, `${t}.EN`, `${t}.TT`]),
+            ...COUNTER_ADDRS.flatMap(c => [`${c}.DN`, `${c}.CU`]),
+          ];
+        } else if (['EQU', 'GRT', 'LES'].includes(type)) {
+          list = [...TIMER_ADDRS, ...COUNTER_ADDRS, ...INT_ADDRS, 'AI:0', 'AO:0'];
+        } else if (type === 'OTE' || type === 'OTL' || type === 'OTU') {
+          list = [...OUTPUT_ADDRS, ...MEM_ADDRS];
+        } else if (['TON', 'TOF', 'RTO'].includes(type)) {
+          list = [...TIMER_ADDRS];
+        } else if (['CTU', 'CTD'].includes(type)) {
+          list = [...COUNTER_ADDRS];
+        } else if (['MOV', 'ADD', 'SUB', 'MUL'].includes(type)) {
+          list = [...INT_ADDRS, 'AO:0'];
+        } else if (type === 'RES') {
+          list = [...TIMER_ADDRS, ...COUNTER_ADDRS];
+        }
+        sel.innerHTML = list.map(a => `<option value="${a}" ${a === selectedAddr ? 'selected' : ''}>${a}${state.labels[a.split('.')[0]] ? ' — ' + state.labels[a.split('.')[0]] : ''}</option>`).join('');
+      }
+
+      function openInspector(edit) {
+        currentEdit = edit;
+        const backdrop = document.getElementById('inspector-backdrop');
+        const typeSel = document.getElementById('insp-type');
+        const presetWrap = document.getElementById('insp-preset-wrap');
+        const presetInput = document.getElementById('insp-preset');
+        const presetLabel = document.getElementById('insp-preset-label');
+        const labelInput = document.getElementById('insp-label');
+        const delBtn = document.getElementById('insp-delete');
+
+        document.getElementById('insp-subtitle').textContent = `Rung ${String(edit.rIdx).padStart(3, '0')}`;
+
+        const wrapBtn = document.getElementById('insp-wrap-branch');
+        if (edit.kind === 'contact') {
+          document.getElementById('insp-title').textContent = 'Edit Contact / Compare';
+          typeSel.innerHTML = `
+            <option value="NO">NO — Normally Open ( ] [ )</option>
+            <option value="NC">NC — Normally Closed ( ]/[ )</option>
+            <option value="OSR">OSR — One-Shot Rising ( ]↑[ )</option>
+            <option value="OSF">OSF — One-Shot Falling ( ]↓[ )</option>
+            <option value="EQU">EQU — Compare Equal ( == )</option>
+            <option value="GRT">GRT — Compare Greater ( &gt; )</option>
+            <option value="LES">LES — Compare Less ( &lt; )</option>
+          `;
+          typeSel.value = edit.node.type;
+          delBtn.classList.remove('hidden');
+          wrapBtn.classList.toggle('hidden', edit.bIdx !== null);
+          document.getElementById('insp-branch-add-contact').classList.toggle('hidden', edit.bIdx === null);
+          document.getElementById('insp-branch-add-leg').classList.toggle('hidden', edit.bIdx === null);
+          if (['EQU', 'GRT', 'LES'].includes(edit.node.type)) {
+            presetWrap.classList.remove('hidden');
+            presetLabel.textContent = 'Compare Threshold (.ACC)';
+            presetInput.step = '1';
+            presetInput.min = '0';
+            presetInput.value = edit.node.compareVal ?? 0;
+          } else {
+            presetWrap.classList.add('hidden');
+          }
+        } else {
+          document.getElementById('insp-title').textContent = 'Edit Rung Output';
+          typeSel.innerHTML = `
+            <option value="OTE">OTE — Output Coil ( )</option>
+            <option value="OTL">OTL — Latch / Set (S)</option>
+            <option value="OTU">OTU — Unlatch / Reset (R)</option>
+            <option value="TON">TON — On-Delay Timer</option>
+            <option value="TOF">TOF — Off-Delay Timer</option>
+            <option value="RTO">RTO — Retentive Timer</option>
+            <option value="CTU">CTU — Count-Up Counter</option>
+            <option value="CTD">CTD — Count-Down Counter</option>
+            <option value="MOV">MOV — Move / Copy Value</option>
+            <option value="ADD">ADD — Add Constant</option>
+            <option value="SUB">SUB — Subtract Constant</option>
+            <option value="MUL">MUL — Multiply Constant</option>
+            <option value="RES">RES — Reset Timer/Counter</option>
+          `;
+          typeSel.value = edit.node.type;
+          delBtn.classList.add('hidden');
+          wrapBtn.classList.add('hidden');
+          document.getElementById('insp-branch-add-contact').classList.add('hidden');
+          document.getElementById('insp-branch-add-leg').classList.add('hidden');
+          if (['TON', 'TOF', 'RTO', 'CTU', 'CTD', 'MOV', 'ADD', 'SUB', 'MUL'].includes(edit.node.type)) {
+            presetWrap.classList.remove('hidden');
+            const isMath = ['MOV', 'ADD', 'SUB', 'MUL'].includes(edit.node.type);
+            const isC = edit.node.type === 'CTU' || edit.node.type === 'CTD';
+            presetLabel.textContent = isMath ? 'Constant / Value' : isC ? 'Preset Count' : 'Preset Delay (ms)';
+            presetInput.step = isMath || isC ? '1' : '100';
+            presetInput.min = isMath ? '-9999' : '1';
+            presetInput.value = edit.node.preset ?? (isMath ? 1 : isC ? 5 : 1000);
+          } else {
+            presetWrap.classList.add('hidden');
+          }
+        }
+
+        populateAddrOptions(typeSel.value, edit.node.addr);
+        labelInput.value = state.labels[edit.node.addr.split('.')[0]] || '';
+
+        backdrop.classList.remove('hidden');
+      }
+
+      document.getElementById('insp-type').addEventListener('change', (e) => {
+        const t = e.target.value;
+        populateAddrOptions(t, document.getElementById('insp-addr').value);
+        const presetWrap = document.getElementById('insp-preset-wrap');
+        const pInput = document.getElementById('insp-preset');
+        if (['EQU', 'GRT', 'LES'].includes(t)) {
+          presetWrap.classList.remove('hidden');
+          document.getElementById('insp-preset-label').textContent = 'Compare Threshold (.ACC)';
+          pInput.step = '1';
+          pInput.min = '0';
+          if (pInput.value === '') pInput.value = 0;
+        } else if (['MOV', 'ADD', 'SUB', 'MUL'].includes(t)) {
+          presetWrap.classList.remove('hidden');
+          document.getElementById('insp-preset-label').textContent = 'Constant / Value';
+          pInput.step = '1';
+          pInput.min = '-9999';
+          if (pInput.value === '') pInput.value = 1;
+        } else if (['TON', 'TOF', 'RTO', 'CTU', 'CTD'].includes(t)) {
+          presetWrap.classList.remove('hidden');
+          const isC = t === 'CTU' || t === 'CTD';
+          document.getElementById('insp-preset-label').textContent = isC ? 'Preset Count' : 'Preset Delay (ms)';
+          pInput.step = isC ? '1' : '100';
+          pInput.min = '1';
+          const curVal = Number(pInput.value);
+          if (isC && (!curVal || curVal > 999)) pInput.value = 5;
+          else if (!isC && (!curVal || curVal < 100)) pInput.value = 2000;
+        } else {
+          presetWrap.classList.add('hidden');
+        }
+      });
+
+      document.getElementById('insp-addr').addEventListener('change', (e) => {
+        const base = e.target.value.split('.')[0];
+        document.getElementById('insp-label').value = state.labels[base] || '';
+      });
+
+      document.getElementById('insp-close').addEventListener('click', () => {
+        document.getElementById('inspector-backdrop').classList.add('hidden');
+      });
+
+      document.getElementById('insp-save').addEventListener('click', () => {
+        if (!currentEdit) return;
+        const newType = document.getElementById('insp-type').value;
+        const newAddr = document.getElementById('insp-addr').value;
+        const newLabel = document.getElementById('insp-label').value.trim().toUpperCase();
+        const newPreset = Number(document.getElementById('insp-preset').value) || 1000;
+
+        pushUndo();
+        currentEdit.node.type = newType;
+        currentEdit.node.addr = newAddr;
+        if (['EQU', 'GRT', 'LES'].includes(newType)) {
+          currentEdit.node.compareVal = Math.max(0, Number(document.getElementById('insp-preset').value) || 0);
+        } else if (['MOV', 'ADD', 'SUB', 'MUL'].includes(newType)) {
+          currentEdit.node.preset = Math.round(Number(document.getElementById('insp-preset').value) || 0);
+        } else if (['TON', 'TOF', 'RTO', 'CTU', 'CTD'].includes(newType)) {
+          const isC = newType === 'CTU' || newType === 'CTD';
+          const validPre = isC ? Math.max(1, Math.round(newPreset)) : Math.max(100, Math.round(newPreset));
+          currentEdit.node.preset = validPre;
+          if (!isC && state.timers[newAddr]) {
+            state.timers[newAddr].pre = validPre;
+          } else if (isC && state.counters[newAddr]) {
+            state.counters[newAddr].pre = validPre;
+          }
+        }
+
+        const baseAddr = newAddr.split('.')[0];
+        if (newLabel) state.labels[baseAddr] = newLabel;
+
+        saveToStorage();
+        renderAll();
+        document.getElementById('inspector-backdrop').classList.add('hidden');
+        showToast('Element updated');
+      });
+
+      document.getElementById('insp-wrap-branch').addEventListener('click', () => {
+        if (!currentEdit || currentEdit.kind !== 'contact' || currentEdit.bIdx !== null) return;
+        pushUndo();
+        const rung = state.rungs[currentEdit.rIdx];
+        const orig = rung.items[currentEdit.iIdx];
+        rung.items[currentEdit.iIdx] = {
+          id: uid(),
+          kind: 'branch',
+          branches: [
+            [orig],
+            [{ id: uid(), kind: 'contact', type: 'NO', addr: 'Q:0/0', compareVal: 0 }],
+          ]
+        };
+        saveToStorage();
+        renderRungs();
+        document.getElementById('inspector-backdrop').classList.add('hidden');
+        showToast('Wrapped in OR branch');
+      });
+
+      document.getElementById('insp-delete').addEventListener('click', () => {
+        if (!currentEdit || currentEdit.kind !== 'contact') return;
+        pushUndo();
+        const rung = state.rungs[currentEdit.rIdx];
+        if (currentEdit.bIdx !== null) {
+          const br = rung.items[currentEdit.iIdx];
+          br.branches[currentEdit.bIdx].splice(currentEdit.nIdx, 1);
+          // Remove empty branch row
+          if (br.branches[currentEdit.bIdx].length === 0) br.branches.splice(currentEdit.bIdx, 1);
+          // Collapse branch if only 1 row left
+          if (br.branches.length === 1) {
+            rung.items.splice(currentEdit.iIdx, 1, ...br.branches[0]);
+          } else if (br.branches.length === 0) {
+            rung.items.splice(currentEdit.iIdx, 1);
+          }
+        } else {
+          rung.items.splice(currentEdit.iIdx, 1);
+        }
+        saveToStorage();
+        renderRungs();
+        document.getElementById('inspector-backdrop').classList.add('hidden');
+        showToast('Contact removed');
+      });
+
+      // ============================================================
+      // GLOBAL CONTROLS & DOCK TABS
+      // ============================================================
+      function updateRunUI() {
+        const btn = document.getElementById('btn-run-toggle');
+        const dot = document.getElementById('status-dot');
+        const txt = document.getElementById('status-text');
+        if (state.running) {
+          btn.className = 'h-9 px-3 rounded-lg font-semibold text-xs flex items-center gap-1.5 bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition';
+          btn.innerHTML = `<i data-lucide="square" class="w-3.5 h-3.5 fill-current"></i><span class="hidden sm:inline">STOP</span>`;
+          dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_6px_#34d399]';
+          txt.className = 'text-[10px] font-mono font-bold text-emerald-400 uppercase';
+          txt.textContent = 'RUN';
+        } else {
+          btn.className = 'h-9 px-3 rounded-lg font-semibold text-xs flex items-center gap-1.5 bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition';
+          btn.innerHTML = `<i data-lucide="play" class="w-3.5 h-3.5 fill-current"></i><span class="hidden sm:inline">RUN</span>`;
+          dot.className = 'w-2 h-2 rounded-full bg-slate-500';
+          txt.className = 'text-[10px] font-mono font-bold text-slate-400 uppercase';
+          txt.textContent = 'STOP';
+        }
+        if (window.lucide) lucide.createIcons();
+        updateLiveDOM();
+      }
+
+      document.getElementById('btn-run-toggle').addEventListener('click', () => {
+        state.running = !state.running;
+        updateRunUI();
+        showToast(state.running ? 'PLC in RUN mode' : 'PLC in STOP mode');
+      });
+
+      document.getElementById('btn-step').addEventListener('click', () => {
+        state.running = false;
+        updateRunUI();
+        runScanCycle(100);
+        showToast('Executed 1 scan (100ms step)');
+      });
+
+      // Layout (Portrait / Landscape) & Theme (Light / Dark) Preferences
+      const PREFS_KEY = 'laddersim_prefs_v1';
+      let prefs = { theme: 'dark', layout: window.innerWidth >= 1024 ? 'landscape' : 'portrait' };
+      try {
+        const savedPrefs = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+        if (savedPrefs.theme === 'light' || savedPrefs.theme === 'dark') prefs.theme = savedPrefs.theme;
+        if (savedPrefs.layout === 'portrait' || savedPrefs.layout === 'landscape') prefs.layout = savedPrefs.layout;
+      } catch (e) {}
+
+      function savePrefs() {
+        try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch (e) {}
+      }
+
+      function applyTheme() {
+        const html = document.documentElement;
+        const btn = document.getElementById('btn-theme-toggle');
+        if (prefs.theme === 'light') {
+          html.classList.remove('dark');
+          html.classList.add('light');
+          btn.innerHTML = `<i data-lucide="moon" class="w-4 h-4 text-slate-700"></i>`;
+          btn.title = 'Switch to Dark Mode';
+        } else {
+          html.classList.remove('light');
+          html.classList.add('dark');
+          btn.innerHTML = `<i data-lucide="sun" class="w-4 h-4 text-amber-300"></i>`;
+          btn.title = 'Switch to Light Mode';
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      function applyLayout() {
+        const ws = document.getElementById('workspace');
+        const btn = document.getElementById('btn-layout-toggle');
+        ws.classList.remove('layout-portrait', 'layout-landscape');
+        if (prefs.layout === 'landscape') {
+          ws.classList.add('layout-landscape');
+          btn.innerHTML = `<i data-lucide="rows-2" class="w-4 h-4 text-sky-400"></i>`;
+          btn.title = 'Switch to Portrait Layout';
+        } else {
+          ws.classList.add('layout-portrait');
+          btn.innerHTML = `<i data-lucide="columns-2" class="w-4 h-4 text-sky-400"></i>`;
+          btn.title = 'Switch to Landscape Layout';
+        }
+        if (window.lucide) lucide.createIcons();
+      }
+
+      document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+        prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark';
+        savePrefs();
+        applyTheme();
+        showToast(prefs.theme === 'light' ? 'Light mode enabled' : 'Dark mode enabled');
+      });
+
+      document.getElementById('btn-layout-toggle').addEventListener('click', () => {
+        prefs.layout = prefs.layout === 'portrait' ? 'landscape' : 'portrait';
+        savePrefs();
+        applyLayout();
+        showToast(prefs.layout === 'landscape' ? 'Landscape layout' : 'Portrait layout');
+      });
+
+      applyTheme();
+      applyLayout();
+
+      document.getElementById('btn-sound').addEventListener('click', (e) => {
+        state.soundOn = !state.soundOn;
+        e.currentTarget.innerHTML = state.soundOn
+          ? `<i data-lucide="volume-2" class="w-4 h-4 text-emerald-400"></i>`
+          : `<i data-lucide="volume-x" class="w-4 h-4"></i>`;
+        if (window.lucide) lucide.createIcons();
+        showToast(state.soundOn ? 'Relay sound enabled' : 'Sound muted');
+      });
+
+      const addRung = () => {
+        pushUndo();
+        state.rungs.push({
+          id: uid(),
+          comment: 'New Rung',
+          items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0' }],
+          output: { id: uid(), type: 'OTE', addr: 'Q:0/0', preset: 1000 }
+        });
+        state.selectedRungIdx = state.rungs.length - 1;
+        saveToStorage();
+        renderRungs();
+        showToast(`Added Rung ${String(state.selectedRungIdx).padStart(3, '0')}`);
+      };
+      document.getElementById('btn-add-rung-top').addEventListener('click', addRung);
+      document.getElementById('btn-add-rung-bottom').addEventListener('click', addRung);
+
+      // Release any active MOM input if pointer/touch ends outside the button
+      const releaseAllMomInputs = () => {
+        let changed = false;
+        INPUT_ADDRS.forEach(addr => {
+          if (state.inputModes[addr] === 'MOM' && state.inputs[addr] && !Object.prototype.hasOwnProperty.call(state.forces, addr)) {
+            state.inputs[addr] = false;
+            const card = document.querySelector(`[data-in-card="${addr}"]`);
+            const led = document.querySelector(`[data-in-led="${addr}"]`);
+            if (card) card.classList.remove('on');
+            if (led) led.classList.remove('on');
+            changed = true;
+          }
+        });
+        if (changed) updateLiveDOM();
+      };
+      window.addEventListener('pointerup', releaseAllMomInputs);
+      window.addEventListener('pointercancel', releaseAllMomInputs);
+
+      document.getElementById('btn-reset-sim').addEventListener('click', () => {
+        initRegisters();
+        INPUT_ADDRS.forEach(a => state.inputs[a] = false);
+        state.plant.boxX = 12;
+        state.plant.tankPct = 40;
+        state.trend = [];
+        elPowerMap.clear();
+        wirePowerMap.clear();
+        rungPowerOut.clear();
+        state.edgePrev = {};
+        renderAll();
+        showToast('All I/O, timers & counters reset');
+      });
+
+      // Dock Tabs
+      document.querySelectorAll('.dock-tab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tab = btn.dataset.tab;
+          state.activeTab = tab;
+          document.querySelectorAll('.dock-tab').forEach(b => {
+            const active = b.dataset.tab === tab;
+            b.classList.toggle('text-sky-400', active);
+            b.classList.toggle('border-sky-400', active);
+            b.classList.toggle('text-slate-400', !active);
+            b.classList.toggle('border-transparent', !active);
+          });
+          document.querySelectorAll('.tab-panel').forEach(p => {
+            p.classList.toggle('hidden', p.id !== `tab-${tab}`);
+          });
+        });
+      });
+
+      // Palette buttons
+      document.querySelectorAll('.pal-btn').forEach(btn => {
+        btn.addEventListener('click', () => addContactToRung(state.selectedRungIdx, btn.dataset.addType));
+      });
+      document.querySelectorAll('.pal-out-btn').forEach(btn => {
+        btn.addEventListener('click', () => setOutputForRung(state.selectedRungIdx, btn.dataset.setOut));
+      });
+      document.getElementById('btn-palette-add-branch').addEventListener('click', () => {
+        addBranchToRung(state.selectedRungIdx);
+      });
+
+      // Presets
+      document.querySelectorAll('[data-preset]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          loadProgram(getPreset(btn.dataset.preset));
+        });
+      });
+
+      // Export / Import JSON
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const json = JSON.stringify({ labels: state.labels, inputModes: state.inputModes, rungs: state.rungs }, null, 2);
+        document.getElementById('export-textarea').value = json;
+        document.getElementById('export-backdrop').classList.remove('hidden');
+      });
+      document.getElementById('export-close').addEventListener('click', () => {
+        document.getElementById('export-backdrop').classList.add('hidden');
+      });
+      document.getElementById('export-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'export-backdrop') e.currentTarget.classList.add('hidden');
+      });
+      document.getElementById('inspector-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'inspector-backdrop') e.currentTarget.classList.add('hidden');
+      });
+      document.getElementById('btn-tutorial').addEventListener('click', () => {
+        document.getElementById('tutorial-backdrop').classList.remove('hidden');
+      });
+      document.getElementById('tutorial-close').addEventListener('click', () => {
+        document.getElementById('tutorial-backdrop').classList.add('hidden');
+      });
+      document.getElementById('tutorial-got-it').addEventListener('click', () => {
+        document.getElementById('tutorial-backdrop').classList.add('hidden');
+      });
+      document.getElementById('tutorial-backdrop').addEventListener('click', (e) => {
+        if (e.target.id === 'tutorial-backdrop') e.currentTarget.classList.add('hidden');
+      });
+      document.getElementById('tutorial-try-presets').addEventListener('click', () => {
+        document.getElementById('tutorial-backdrop').classList.add('hidden');
+        document.querySelector('[data-tab="presets"]').click();
+      });
+      document.getElementById('btn-copy-json').addEventListener('click', () => {
+        const ta = document.getElementById('export-textarea');
+        ta.select();
+        try {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(ta.value);
+          } else {
+            document.execCommand('copy');
+          }
+          showToast('JSON copied to clipboard');
+        } catch (e) {
+          document.execCommand('copy');
+          showToast('JSON copied');
+        }
+      });
+      document.getElementById('btn-download-json').addEventListener('click', () => {
+        const blob = new Blob([document.getElementById('export-textarea').value], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'laddersim-program.json';
+        a.click();
+        URL.revokeObjectURL(url);
+      });
+      document.getElementById('btn-import-json').addEventListener('click', () => {
+        document.getElementById('import-file-input').click();
+      });
+      document.getElementById('import-file-input').addEventListener('change', (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(reader.result);
+            if (!Array.isArray(parsed.rungs)) throw new Error('Invalid');
+            loadProgram(parsed);
+          } catch (err) {
+            showToast('Invalid JSON file');
+          }
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-clear-all').addEventListener('click', () => {
+        pushUndo();
+        loadProgram({
+          labels: { ...DEFAULT_LABELS },
+          inputModes: {},
+          rungs: [{
+            id: uid(),
+            comment: 'Blank Rung',
+            items: [{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0' }],
+            output: { id: uid(), type: 'OTE', addr: 'Q:0/0', preset: 1000 }
+          }]
+        });
+        showToast('Cleared to 1 blank rung');
+      });
+
+      // ============================================================
+      // Undo / Redo buttons
+      document.getElementById('btn-undo').addEventListener('click', doUndo);
+      document.getElementById('btn-redo').addEventListener('click', doRedo);
+
+      // T/C/M Sub-tabs (Registers | Force I/O | Plant Sim)
+      document.querySelectorAll('.data-subtab').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const target = btn.dataset.subtab;
+          document.querySelectorAll('.data-subtab').forEach(b => {
+            const on = b.dataset.subtab === target;
+            b.classList.toggle('bg-plc-card', on);
+            b.classList.toggle('text-sky-300', on);
+            b.classList.toggle('border-sky-500/40', on);
+            b.classList.toggle('text-slate-400', !on);
+            b.classList.toggle('border-transparent', !on);
+          });
+          ['regs', 'force', 'plant', 'trend'].forEach(k => {
+            document.getElementById('subtab-' + k).classList.toggle('hidden', k !== target);
+          });
+        });
+      });
+
+      document.getElementById('btn-clear-forces').addEventListener('click', () => {
+        state.forces = {};
+        renderForceList();
+        renderIOPanel();
+        renderRungs();
+        updateLiveDOM();
+        showToast('All forces cleared');
+      });
+
+      // Keyboard shortcuts (Space = RUN/STOP, S = Step, Ctrl+Z/Y = Undo/Redo)
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) || '';
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        const anyModalOpen = ['inspector-backdrop', 'tutorial-backdrop', 'export-backdrop'].some(id => {
+          const el = document.getElementById(id);
+          return el && !el.classList.contains('hidden');
+        });
+        if (anyModalOpen) return;
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          doUndo();
+        } else if ((e.ctrlKey || e.metaKey) && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z'))) {
+          e.preventDefault();
+          doRedo();
+        } else if (e.code === 'Space') {
+          e.preventDefault();
+          document.getElementById('btn-run-toggle').click();
+        } else if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          document.getElementById('btn-step').click();
+        }
+      });
+
+      // Analog Input AI:0 slider
+      document.getElementById('ai0-slider').addEventListener('input', (e) => {
+        state.analogIn = Number(e.target.value) || 0;
+        document.getElementById('ai0-val').textContent = `${state.analogIn}%`;
+      });
+
+      // Plant Feedback toggle
+      document.getElementById('plant-fb-toggle').addEventListener('change', (e) => {
+        state.plant.feedback = e.target.checked;
+        if (!state.plant.feedback) {
+          ['I:0/3', 'I:0/5', 'I:0/6'].forEach(a => {
+            if (!Object.prototype.hasOwnProperty.call(state.forces, a)) state.inputs[a] = false;
+          });
+        }
+        renderIOPanel();
+        showToast(state.plant.feedback ? 'Sensor feedback enabled' : 'Sensor feedback off');
+      });
+
+      // Trend clear
+      document.getElementById('btn-trend-clear').addEventListener('click', () => {
+        state.trend = [];
+        drawTrendChart();
+      });
+
+      // Branch +Series and +Leg buttons
+      document.getElementById('insp-branch-add-contact').addEventListener('click', () => {
+        if (!currentEdit || currentEdit.kind !== 'contact' || currentEdit.bIdx === null) return;
+        pushUndo();
+        const br = state.rungs[currentEdit.rIdx].items[currentEdit.iIdx];
+        br.branches[currentEdit.bIdx].push({ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0', compareVal: 0 });
+        saveToStorage();
+        renderRungs();
+        document.getElementById('inspector-backdrop').classList.add('hidden');
+        showToast('Added contact to branch leg');
+      });
+      document.getElementById('insp-branch-add-leg').addEventListener('click', () => {
+        if (!currentEdit || currentEdit.kind !== 'contact' || currentEdit.bIdx === null) return;
+        pushUndo();
+        const br = state.rungs[currentEdit.rIdx].items[currentEdit.iIdx];
+        br.branches.push([{ id: uid(), kind: 'contact', type: 'NO', addr: 'I:0/0', compareVal: 0 }]);
+        saveToStorage();
+        renderRungs();
+        document.getElementById('inspector-backdrop').classList.add('hidden');
+        showToast('Added parallel branch leg');
+      });
+
+      // Saved Programs Local Library
+      function getLibrary() {
+        try { return JSON.parse(localStorage.getItem(LIBRARY_KEY) || '[]'); } catch (e) { return []; }
+      }
+      function saveLibrary(list) {
+        try { localStorage.setItem(LIBRARY_KEY, JSON.stringify(list)); } catch (e) {}
+      }
+      function renderSavedSlots() {
+        const list = getLibrary();
+        const el = document.getElementById('saved-slots-list');
+        if (!el) return;
+        el.innerHTML = '';
+        if (list.length === 0) {
+          el.innerHTML = `<div class="text-[10.5px] text-slate-500 text-center py-2">No saved programs yet</div>`;
+          return;
+        }
+        list.forEach((slot, idx) => {
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-plc-card border border-plc-border';
+          row.innerHTML = `
+            <span class="text-[11px] font-semibold text-slate-200 truncate">${escHtml(slot.name)}</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button data-slot-load="${idx}" class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 text-[10px] font-semibold hover:bg-sky-500/30">Load</button>
+              <button data-slot-del="${idx}" class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 text-[10px] hover:bg-rose-500/25">×</button>
+            </div>
+          `;
+          row.querySelector('[data-slot-load]').addEventListener('click', () => {
+            loadProgram(slot.data);
+          });
+          row.querySelector('[data-slot-del]').addEventListener('click', () => {
+            const cur = getLibrary();
+            cur.splice(idx, 1);
+            saveLibrary(cur);
+            renderSavedSlots();
+          });
+          el.appendChild(row);
+        });
+      }
+      document.getElementById('btn-save-slot').addEventListener('click', () => {
+        const inp = document.getElementById('save-slot-name');
+        const name = inp.value.trim() || `Program ${getLibrary().length + 1}`;
+        const cur = getLibrary();
+        cur.unshift({ name, data: { labels: state.labels, inputModes: state.inputModes, rungs: state.rungs } });
+        saveLibrary(cur.slice(0, 20));
+        inp.value = '';
+        renderSavedSlots();
+        showToast(`Saved "${name}"`);
+      });
+      renderSavedSlots();
+
+      // BOOTSTRAP & SCAN LOOP
+      // ============================================================
+      if (!loadFromStorage()) {
+        loadProgram(getPreset('seal_in'), true);
+      }
+
+      const SCAN_MS = 20;
+      let scanInterval = setInterval(() => {
+        if (state.running) runScanCycle(SCAN_MS);
+      }, SCAN_MS);
+
+      // Ensure clean icons and initial run state
+      updateRunUI();
+      if (window.lucide) lucide.createIcons();
+    })();
+  </script>
+  <script>
+    // Service worker registration (kept separate so it never depends on the app script)
+    if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.protocol === 'http:')) {
+      window.addEventListener('load', function () {
+        navigator.serviceWorker.register('./sw.js').catch(function (err) {
+          console.warn('Service worker registration failed:', err);
+        });
+      });
+    }
+  </script>
+</body>
+</html>
+```
